@@ -1,166 +1,251 @@
-(def element WaffentragerBattleDataGeneral ()
-	(scope
-		(var selfAvatarEntity:dhEntity =	"getSingleEntity(CC.playerAvatar)")
-		(var avatarComponent:dhComponent =	"selfAvatarEntity.avatar")
-		(var teamId:number =				"avatarComponent.teamId")
-		(var isWaffentragerTeam:bool =		"teamId == 1")
-	)
-
-	(style
-		(width = 486px)
-		(align = "center")
-		(hitTest = false)
-	)
-
-	(tf
-		(class $TextDefaultBold24NM)
-		(style (marginBottom = 20px))
-
-		(text = "'IDS_WAFFENTRAGER_BATTLE_STATS_GENERAL_HEADER_' + teamId")
-	)
-
-	(block
-		(bind visible "!isWaffentragerTeam")
-
-		(style
-			(width = 100%)
-			(marginBottom = "S")
-		)
-
-		(controller $Instance renderer='WaffentragerHPBarCentral'
-			(bind enabled "!isWaffentragerTeam")
-		)
-	)
-
-	(element WaffentragerNullFieldBarCentral)
+(def constant BAR_FOR_EVENT {
+		SC.Battle.GAME_MODE.SPACE_APRIL : 	{ name: 'SpaceAprilBattleStatsBarsContainer', 	marginTop: "LS" }, 	
+		SC.Battle.GAME_MODE.WAFFENTRAGER :	{ name: 'NeoWaffentragerBars', 					marginTop: "L" } 	
+	}
 )
 
-(def element WaffentragerHPBarCentral ()
+(def constant C_HB_BAR 0xFFF25755 )
+(def constant C_ENERGY_SHIELD_BAR 0xFF91CBF1)
+
+(def element NeoWaffentragerBars ()
 	(scope
-		(event evBarTweenStart)
-		(event onBarTweenStart)
-		(event onBarTweenEnd)
-		(event onDamageTweenEnd)
-
-
-		(var enemyAvatarCollection:dhCollection =	"getCollection(CC.avatar).getChildByPath('team.enemy')")
-		(var waffentrager:dhEntity =				"enemyAvatarCollection.getEntityAtIndex(0)")
-		(var health:dhComponent =					"waffentrager.health")
-		(var visibilityComponent:dhComponent =		"waffentrager.visibility")
-		(var isVisible:bool =						"visibilityComponent.visible" (event "visibilityComponent.evChanged"))
-
-		(var healthMax:number =		"health.max ?: 0"		(event "health.evMaxChanged"))
-		(var healthValue:number =	"health.value ?: 0"		(event "health.evValueChanged") (event "waffentrager.visibility.evChanged"))
-		(var healthDelta:number =	"health.delta ?: 0"		(event "health.evDeltaChanged"))
-
-		(var healthRatio:number =	"healthMax ? healthValue / healthMax : -1")
-
-		(var isDirty:bool = false)			
-		(bind isDirty "true"		(event "health.evValueChanged") (event "health.evMaxChanged"))
-		(bind isDirty "false"		(event "onBarTweenStart"))
-		
-		(var isDamageShown:bool = false)	
-		(bind isDamageShown "true"	(event "onBarTweenStart"))
-		(bind isDamageShown "false"	(event "onDamageTweenEnd"))
-
-		(var targetBarScale:number = 0)		
-		(bind targetBarScale "healthRatio" watch=false (event "onBarTweenStart"))
-
-		(var healthCT:dict = "TWO_TEAMS_COLOR_TRANSFORMS['enemy']")
+		(var avatarComponent:dhComponent = "getSingleEntity(CC.playerAvatar).avatar")
+		(var teamId:number = "avatarComponent.teamId")
+		(var isBossTeam:bool = "teamId == 0")
+		(var barName:str = "isBossTeam ? 'NeoWaffentragerBossHpBar' : 'NeoWaffentragerPhaseBar'")
 	)
 
-	(dispatch evBarTweenStart dir="EventDirection.NONE" args="{}" (event "onDamageTweenEnd") (bind enabled "isDirty"))		
+	(controller $Instance
+		(bind renderer "barName")
+	)
+)
+
+(def constant NEOWAFFENTRAGER_BAR_WIDTH 486px)
+
+(def element NeoWaffentragerBossHpBar ()
+	(scope
+		(var enemyAvatarCollection:dhCollection = "getCollection(CC.avatar).getChildByPath('team.enemy')")
+		(var waffentragerEntity:dhEntity = "enemyAvatarCollection.getEntityAtIndex(0)")
+
+		(var bossHeathComponent:dhComponent =	"waffentragerEntity.health")
+		
+		(var bossShieldComponent:dhComponent = 	"waffentragerEntity.shield" autoUpdate=false (event "waffentragerEntity.evAdded"))
+		(var bossAvatarComponent:dhComponent = 	"waffentragerEntity.avatar")
+
+		(var isBossAlive:bool = 		"bossHeathComponent.isAlive" 		(event "bossHeathComponent.evIsAliveChanged"))
+		(var bossHealthMax:number =		"bossHeathComponent.max ?: 0"		(event "bossHeathComponent.evMaxChanged") 	(event "waffentragerEntity.visibility.evChanged"))
+		(var bossHealthValue:number =	"bossHeathComponent.value ?: 0"		(event "bossHeathComponent.evValueChanged") (event "waffentragerEntity.visibility.evChanged"))
+		(var bossHealthDelta:number =	"bossHeathComponent.delta ?: 0"		(event "bossHeathComponent.evDeltaChanged"))
+
+		(var bossShieldHealth:number = 		"bossShieldComponent.shieldHealth ?: 0" 	(event "bossShieldComponent.evShieldHealthChanged") 	(event "waffentragerEntity.visibility.evChanged"))
+		(var bossShieldMaxHealth:number = 	"bossShieldComponent.shieldMaxHealth ?: 0" 	(event "bossShieldComponent.evShieldMaxHealthChanged" 	(event "waffentragerEntity.visibility.evChanged")))
+
+		(var bossShieldHealthDelta:number = "bossShieldComponent.shieldDelta ?: 0" 		(event "bossShieldComponent.evShieldHealthChanged")
+																						(event "bossShieldComponent.evShieldMaxHealthChanged"))
+
+		(var bossName:str = "bossAvatarComponent.ship.ref.ship.nameIDS")
+		(var isBossHasShield:bool = "bossName == 'IDS_PXSC021' || bossName == 'IDS_PXSC020'")
+
+		(var isForcedFullBar:bool = "isBossAlive && bossHealthValue == 0") 
+	)
 
 	(style
-		(width = 100%)
-		(height = 24px)
-		(padding = 4px)
-		(backgroundImage = 'url:../events/waffentrager/waffentrager_progressbar_bg.png')
-		(scale9grid = "[6, 6, 6, 6]")
-		(backgroundSize = "fill")
+		(width = "NEOWAFFENTRAGER_BAR_WIDTH")
+		(align = "center")
+	)
+
+	
+	(tf
+		(class $TextDefaultBold22NM)
+		(style (marginBottom = "SXS"))
+		(text = "bossName")
 	)
 
 	
 	(block
-		(class $FullsizeAbsolute)
+		(style
+			(height = 16px)
+			(width = 100%)
+			(marginBottom = "XS")
+			(borderRadius = "XXS")
+			(backgroundColor = "BATTLE_SEMI_TRANSPARENT_BACKGROUNDS.BG_INTENSE")
+		)
 
-		
 		(block
 			(class $FullsizeAbsolute)
-			(style
-				(bind alpha "isDamageShown ? 1 : 0")
-				(scaleX = "healthRatio")
-				(borderRadius = 2px)
-				(bind backgroundColor "0xFFFFFFFF")
-				(backgroundSize = "fill")
-			)
-
-			(controller $Animation
-				(bindcall play
-					duration = "DAMAGE_BAR_TWEEN_DURATION"
-					delay = "DAMAGE_BAR_TWEEN_DELAY"
-					action="killAll"
-					watch=false
-					easing="Easing.quad_in"
-					to = "{scaleX: targetBarScale}"
-					(event "onBarTweenEnd")
-				)
-				(dispatch onDamageTweenEnd args="{}" on=evAnimEnded)
+			(element EventBarFX
+				_currentValue = "bossHealthValue"
+				_maxValue = "bossHealthMax"
+				_deltaValue = "bossHealthDelta"
+				_borderRadius = "XXS"
+				_colorForRegen = "C_HEALTH_POSITIVE_REGEN_FOR_RED_HP"
 			)
 		)
 
-		
 		(block
 			(class $FullsizeAbsolute)
-			(scaleX = "1")
-
-			(style
-				(bind backgroundColor "0xFFFFFFFF")
-				(backgroundSize = "fill")
-				(borderRadius = 2px)
+			(element EventBarValue
+				_currentValue = "bossHealthValue"
+				_maxValue = "bossHealthMax"
+				_deltaValue = "bossHealthDelta"
+				_isAlive = "isBossAlive"
+				_maxBarWidth = "NEOWAFFENTRAGER_BAR_WIDTH"
+				_borderRadius = "XXS"
+				_barColor = "C_HB_BAR"
+				_isForcedFullBar = "isForcedFullBar"
 			)
+		)
+	)
 
-			(bind colorTransform "healthCT")
+	(block
+		(bind visible "isBossHasShield")
 
-			(controller $Animation
-				(bind enabled "!(isDamageShown)")
-				(bindcall play	duration = "HEALTH_BAR_TWEEN_DURATION"
-								action="killAll"
-								watch=false
-								to = "{ scaleX: healthRatio }"
-								(event "health.evValueChanged")
-								(event "health.evMaxChanged")
-								(event "evBarTweenStart")
-				)
-				(dispatch onBarTweenStart	args="{}"	on=evAnimStarted)
-				(dispatch onBarTweenEnd		args="{}"	on=evAnimEnded)
+		(style
+			(height = 8px)
+			(width = 100%)
+			(backgroundColor = "BATTLE_SEMI_TRANSPARENT_BACKGROUNDS.BG_INTENSE")
+			(borderRadius = 1px)
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(element EventBarFX
+				_currentValue = "bossShieldHealth"
+				_maxValue = "bossShieldMaxHealth"
+				_deltaValue = "bossShieldHealthDelta"
+				_borderRadius = 1px
+				_colorForRegen = "C_HEALTH_POSITIVE_REGEN_FOR_SHIELD"
+			)
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(element EventBarValue
+				_currentValue = "bossShieldHealth"
+				_maxValue = "bossShieldMaxHealth"
+				_deltaValue = "bossShieldHealthDelta"
+				_isAlive = "isBossAlive"
+				_maxBarWidth = "NEOWAFFENTRAGER_BAR_WIDTH"
+				_borderRadius = 1px
+				_barColor = "C_ENERGY_SHIELD_BAR"
+				_isForcedFullBar = "isForcedFullBar"
 			)
 		)
 	)
 )
 
-(def element WaffentragerNullFieldBarCentral ()
+
+(def element NeoWaffentragerPhaseBar ()
 	(scope
-		(struct nullFieldCharge =		PULL_STORAGE_INFO (_primaryKey = "SC.Battle.SCENARIO_STORAGE.NULL_FIELD_CHARGE"))
+		(struct nullFieldCharge = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.NULL_FIELD_CHARGE"))
+		(var progressPhaseCurrentValue:number = "min(nullFieldCharge.value, nullFieldCharge.maxValue)")
 
-		(var filledValue:number = "nullFieldCharge.maxValue ? min(100, (nullFieldCharge.value / nullFieldCharge.maxValue) * 100) : 0")
+		(struct battlePhase = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.BATTLE_PHASE"))
+		(var isFirstPhase:bool = "battlePhase.value == WAFFENTRAGER_FIRST_BATTLE_PHASE")
+
+		(var progressPhaseAnimationValue:number = "progressPhaseCurrentValue" watch=false)
+
+		(controller $Animation
+			(bindcall play
+				duration = "NULL_FIELD_CHARGE_ANIMATION_DURATION"
+				to = "{ progressPhaseAnimationValue: progressPhaseCurrentValue }"
+				easing = "Easing.quad_out"
+				action = "killAndContinue"
+				watch = false
+				(bind trigger "progressPhaseCurrentValue")
+			)
+		)
+
+		(var barWidth:number = "nullFieldCharge.maxValue > 0 ? round(progressPhaseCurrentValue / nullFieldCharge.maxValue * NEOWAFFENTRAGER_BAR_WIDTH) : 0")
 	)
-
 	(style
-		(width = 100%)
-		(height = 16px)
-		(padding = 4px)
-		(backgroundImage = 'url:../events/waffentrager/waffentrager_progressbar_bg.png')
-		(scale9grid = "[6, 6, 6, 6]")
-		(backgroundSize = "fill")
+		(width = "NEOWAFFENTRAGER_BAR_WIDTH")
+		(alpha = "isFirstPhase ? 1 : 0")
 	)
 
+	(controller $Animation
+		(bindcall play
+			duration = 0.35
+			delay = "NULL_FIELD_CHARGE_ANIMATION_DURATION_SHORT + 0.3"
+			to = "{ alpha: 0 }"
+			easing = "Easing.quad_out"
+			watch = false
+			(bind enabled "!isFirstPhase")
+		)
+	)
+
+	
+	(hblock
+		(style
+			(width = 100%)
+			(marginBottom = "SXS")
+			(align = "middle")
+		)
+
+		(hblock
+			(style
+				(width = 100%)
+				(align = "middle")
+			)
+
+			
+			(block
+				(style
+					(width = 24px)
+					(height = 24px)
+					(marginRight = "S")
+					(backgroundImage = 'swf:../battle_hud/battle_stats/waffentrager_26_10/waffentrager_26_10.swf:icon_phase_for_battle_bar')
+				)
+			)
+
+			
+			(tf
+				(class $TextDefaultBold22NM)
+
+				(text = 'IDS_PCVE034_PHACE_NAME')
+			)
+		)
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(bind text "subst(
+				'IDS_WAFFENTRAGER_HOUND_TASK_PROGRESS',
+				[],
+				{
+					_currentValue: round(progressPhaseAnimationValue),
+					_maxValue: nullFieldCharge.maxValue
+				}
+			)")
+		)
+	)
+
+	
 	(block
 		(style
-			(bind width "toPercent(filledValue)")
-			(height = 100%)
-			(borderRadius = 2px)
-			(backgroundColor = "BATTLE_SEMI_TRANSPARENT_BACKGROUNDS.SHIELD_BAR")
+			(width = 100%)
+			(height = 8px)
+			(backgroundColor = "BATTLE_SEMI_TRANSPARENT_BACKGROUNDS.BG_INTENSE")
+			(borderRadius = "XXS")
+		)
+
+		(block
+			(style
+				(height = 100%)
+				(width = "barWidth")
+				(borderRadius = "XXS")
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = "isFirstPhase ? NULL_FIELD_CHARGE_ANIMATION_DURATION : NULL_FIELD_CHARGE_ANIMATION_DURATION_SHORT"
+					to = "{ width: barWidth }"
+					easing = "Easing.quad_out"
+					action = "killAndContinue"
+					watch = false
+					(bind trigger "barWidth")
+				)
+			)
 		)
 	)
 )

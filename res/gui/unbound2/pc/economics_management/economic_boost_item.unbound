@@ -1,4 +1,4 @@
-(def element EconomicBoostItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _params:dict="{}", _isAmountVisible:bool = true)
+(def element EconomicBoostItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _params:dict="{}", _isAmountVisible:bool = true, _withTooltip:bool = true)
 	(scope
 		(var ecoBoostEntity:dhEntity = "getPrimaryEntity(CC.ecoBoost, _id)")
 		(var ecoBoost:dhComponent = "ecoBoostEntity.ecoBoost")
@@ -8,9 +8,9 @@
 		(var ecoBoostName:str = "ecoBoost ? ecoBoost.name : ''")
 		(var isUnlinkedLinkableBoost:bool = "ecoBoostType == SC.Common.ECOBOOST_TYPES.LINKABLE && !hasShipId")
 
-		(var isMultiBoostTooltip:bool = "ecoBoostType == SC.Common.ECOBOOST_TYPES.LINKABLE")
-		(var isGlobalBoostTooltip:bool = "ecoBoostType == SC.Common.ECOBOOST_TYPES.GLOBAL")
-		(var isEconomicBoostTooltip:bool = "!isMultiBoostTooltip && !isGlobalBoostTooltip")
+		(var isMultiBoostTooltip:bool = "_withTooltip && ecoBoostType == SC.Common.ECOBOOST_TYPES.LINKABLE")
+		(var isGlobalBoostTooltip:bool = "_withTooltip && ecoBoostType == SC.Common.ECOBOOST_TYPES.GLOBAL")
+		(var isEconomicBoostTooltip:bool = "_withTooltip && !isMultiBoostTooltip && !isGlobalBoostTooltip")
 	)
 
 	(element EconomicBoostItemView
@@ -66,8 +66,7 @@
 	(scope
 		(var isCommonEcooboost:bool = "_ecoBoostType == SC.Common.ECOBOOST_TYPES.COMMON")
 		(var isAmountVisible:bool = "((_amount > 0 && (isCommonEcooboost || _isUnlinkedLinkableBoost)) || (_amount < 0)) && _isAmountVisible")
-		(var size:number = "_size == SIZE.SMALL	? 80px
-												: 100px")
+		(var size:number = "_size == SIZE.SMALL ? 80px : 100px")
 	)
 	(bind name "'EconomicBoostItem_' + _ecoBoostName")
 	(style
@@ -308,10 +307,11 @@
 	)
 )
 
-(def element EconomicBoostHeaderAndAmountTooltip (_id:number, _showAmountInStorage:bool=true, _showIsExchangeable:bool=true)
+(def element EconomicBoostHeaderAndAmountTooltip (_id:number, _showAmountInStorage:bool = true, _amount:number = 0, _showIsExchangeable:bool = true, _mouseInstruction:dict = null)
 	(scope
 		(var ecoBoostEntity:dhEntity = "getPrimaryEntity(CC.ecoBoost, _id)")
 		(var ecoBoostComponent:dhComponent = "ecoBoostEntity.ecoBoost")
+		(var attributesComponent:dhComponent =	"ecoBoostEntity.attributes")
 
 		(var rarity:number =	"ecoBoostComponent.rarity?: 0")
 		(var name:str =			"ecoBoostComponent.name ?: ''")
@@ -324,7 +324,14 @@
 		(var ecoBoostsInStorage:number =	"ecoBoostEntity.countComponent.value ?: 0" (event "ecoBoostEntity.countComponent.evChanged"))
 		(var isAnyAmount:bool =				"ecoBoostsInStorage > 0")
 		(var isExchangeable:bool =			"ecoBoostComponent.isExchangeable")
+
+		(var showAmountSection:bool = "_showAmountInStorage || _amount > 0")
+
+		(var attributesPositive:array =	"attributesComponent.positive ?: []"	(event "attributesComponent.evChanged"))
+		(var attributesNegative:array =	"attributesComponent.negative ?: []"	(event "attributesComponent.evChanged"))
+		(var attributesNeutral:array =	"attributesComponent.neutral ?: []"		(event "attributesComponent.evChanged"))
 	)
+
 	(style (width = 330px))
 
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
@@ -355,23 +362,55 @@
 
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "_showAmountInStorage"))
+
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "showAmountSection")
+			)
 		)
-		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="_showAmountInStorage"
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="_showAmountInStorage"
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="showAmountSection"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="showAmountSection"
 				(controller $Instance renderer='TooltipSystemCounterLine'
-					(bind enabled "isAnyAmount")
+					(bind enabled "isAnyAmount || _amount > 0")
 					(args
-						_title = 'IDS_IN_WAREHOUSE'
-						_count = "ecoBoostsInStorage"
-						_isAutoWidth = true
+						_title =		"_showAmountInStorage ? 'IDS_IN_WAREHOUSE' : 'IDS_COUNT'"
+						_count =		"_showAmountInStorage ? ecoBoostsInStorage : _amount"
+						_isAutoWidth =	true
 					)
 				)
+
 				(controller $Instance renderer='TooltipSystemDescriptionText'
-					(bind enabled "!isAnyAmount")
+					(bind enabled "_showAmountInStorage && !isAnyAmount")
 					(args
 						_descriptionText = 'IDS_OUT_OF_STOCK'
 					)
+				)
+			)
+		)
+
+		(element TooltipSystemHorizontalDivider)
+		(element TooltipSystemParamsModifiersList
+			_attributesPositive =	"attributesPositive"
+			_attributesNeutral =	"attributesNeutral"
+			_attributesNegative =	"attributesNegative"
+		)
+
+		(block
+			(style (width = 100%))
+
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "_mouseInstruction")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_mouseInstruction")
+				(args
+					_unifiedStatus =	"_mouseInstruction.unifiedStatus"
+					_text =				"_mouseInstruction.text"
 				)
 			)
 		)

@@ -1,4 +1,4 @@
-(def element ModuleTooltip (_moduleEntity:dhEntity, _noMouseInstructions:bool=false, _isInteractiveSlot:bool = false, _isClickableSlot:bool = false)
+(def element ModuleTooltip (_moduleEntity:dhEntity, _noMouseInstructions:bool=false, _isInteractiveSlot:bool = false, _isClickableSlot:bool = false, _isInCompare:bool = false)
 	(scope
 		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
 
@@ -12,7 +12,7 @@
 		(var isExplored:bool = "moduleComponent.isExplored" (event "moduleComponent.evUpdated"))
 		(var isPurchased:bool = "moduleComponent.isPurchased" (event "moduleComponent.evUpdated"))
 
-		(var isExplorationLocked:bool = "!canBuy && !isPurchased")
+		(var isExplorationLocked:bool = "!canBuy && !isPurchased && !_isInCompare")
 
 		(struct purchasePrice =	PULL_PRICE(_entityId = "toString(moduleComponentId)"	_actionId = "SC.Common.PRICE_ACTION.BUY"))
 		(struct researchPrice =	PULL_PRICE(_entityId = "toString(moduleComponentId)"	_actionId = "SC.Common.PRICE_ACTION.RESEARCH"))
@@ -27,25 +27,25 @@
 
 		(var isNeedRepair:bool = "ownShipEntity ? ownShipEntity.ownShip.isNeedRepair : false" (event "ownShipEntity.ownShip.evUpdateDockState"))
 
-		(var isOwned:bool = "ownShipEntity != null")
+		(var isOwned:bool = "ownShipEntity != null || _isInCompare")
 		(var isInstalled:bool = "_moduleEntity.hasComponent(CC.installedModule) && isOwned")
 		(var isStockModule:bool = "_moduleEntity.hasComponent(CC.stockModule)")
 
-		(var headerIconPath:str = "	'url:../modules/icon_module' +	moduleType +	(isPurchased	? '' :
-																					isExplored		? '_researched'
-																									: '_not_owned') + '.png'")
+		(var headerIconPath:str = "	'url:../modules/icon_module' +	moduleType +	(_isInCompare || isPurchased	? '' :
+																					isExplored						? '_researched'
+																													: '_not_owned') + '.png'")
 
 		(var headerText:str = "moduleComponent.nameText ?: ''" (event "moduleComponent.evUpdated"))
 		(var subheaderText:str = "moduleComponent.subTypeIDS ?: toUpper('IDS_MODULE_TYPE' + moduleType)" (event "moduleComponent.evUpdated"))
 
-		(var isResearchPriceVisible:bool = "!isExplored && (!isStockModule || (isStockModule && upgradableShipInfo.isExplored)) && !isExplorationLocked && (researchPrice.info.finalPrice > 0)")
-		(var isBuyPriceVisible:bool = "!isPurchased && (!isStockModule || (isStockModule && isOwned)) && !isExplorationLocked && (purchasePrice.info.finalPrice > 0)")
+		(var isResearchPriceVisible:bool = "!_isInCompare && !isExplored && (!isStockModule || (isStockModule && upgradableShipInfo.isExplored)) && !isExplorationLocked && (researchPrice.info.finalPrice > 0)")
+		(var isBuyPriceVisible:bool = "!_isInCompare && !isPurchased && (!isStockModule || (isStockModule && isOwned)) && !isExplorationLocked && (purchasePrice.info.finalPrice > 0)")
 
 		(var moduleStateInfo:dict = "	isExplorationLocked								? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.LOCK,
 																							text: 'IDS_MODULE_STATE_CANNOT_BUY' } :
 										isInstalled										? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK,
 																							text: 'IDS_MODULE_STATE_INSTALLED' } :
-										isPurchased										? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.INFO,
+										isPurchased || _isInCompare						? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.INFO,
 																							text: 'IDS_MODULE_STATE_AVAILABLE' } :
 										isExplored && isBuyPriceVisible && !isOwned		? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.INFO,
 																							text: 'IDS_MODULE_STATE_RESEARCHED_SHIP_NOT_OWNED' } :
@@ -58,22 +58,24 @@
 		(var mouseInstruction:dict = "	_noMouseInstructions										? null :
 										_isClickableSlot											? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																										text: 'IDS_OPEN_MODULES_LIST_MOUSE_INSTRUCTION' } :
-										_isInteractiveSlot && isShipInBalancer 						? { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
+										_isInteractiveSlot && isShipInBalancer && !_isInCompare		? { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
 																										text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
-										_isInteractiveSlot && isShipReadyForBattle					? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+										_isInteractiveSlot && isShipReadyForBattle && !_isInCompare	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
 																										text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_MANAGE_SHIP' } :
-										_isInteractiveSlot && isNeedRepair							? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+										_isInteractiveSlot && isNeedRepair && !_isInCompare			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
 																										text: 'IDS_SERVICE_SHIP_TO_MANAGE_SHIP' } :
 										!isOwned || isInstalled || isExplorationLocked				? null :
 										isResearchPriceVisible										? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																										text: 'IDS_DO_RESEARCH_MODULE_TOOLTIP' } :
 										isBuyPriceVisible											? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																										text: 'IDS_DO_BOUGHT_MODULE_TOOLTIP' } :
-										isPurchased													? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+										isPurchased || _isInCompare									? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																										text: 'IDS_MOUSE_INSTRUCTION_INSTALL_MODULE' }
 																									: null")
 	)
 	(bindcall externalCall 'direct.action' "['makeModuleParams', { moduleId: moduleComponentId }]" init=false watch=false (event "evStartShow"))
+	(bindcall externalCall 'direct.action' "['clearModuleParams', {}]" init=false watch=false (event "evHide"))
+
 	(style
 		(width = 340px)
 		
@@ -162,7 +164,7 @@
 	)
 )
 
-(def element ModulesInfotip (_modulesByTypeCollection:dhCollection)
+(def element ModulesInfotip (_modulesByTypeCollection:dhCollection, _isInCompare:bool = false)
 	(style (width = 360px))
 
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND _isInfotip = "true")
@@ -178,12 +180,13 @@
 			(args
 				_moduleEntity = "_modulesByTypeCollection.getEntityAtIndex($index)"
 				_modulesInSlotLen = "_modulesByTypeCollection.length"
+				_isInCompare = "_isInCompare"
 			)
 		)
 	)
 )
 
-(def element ModuleSlotInfotipItem (_moduleEntity:dhEntity, _modulesInSlotLen:number)
+(def element ModuleSlotInfotipItem (_moduleEntity:dhEntity, _modulesInSlotLen:number, _isInCompare:bool = false)
 	(scope
 		(var accountResource:dhComponent = "getSingleComponent(CC.accountResource)")
 		(var isOperationsAccountLocked:bool = "accountResource.operationsLocked" (event "accountResource.evOperationsLockChanged"))
@@ -218,16 +221,16 @@
 		(var isNeedRepair:bool = "ownShipInfo.isNeedRepair" (event "ownShipInfo.evUpdateDockState"))
 
 		(var isShipExplored:bool = "upgradableShipInfo.isExplored" (event "upgradableShipInfo.evUpdate"))
-		(var isModulePriceVisible:bool = "(isShipExplored && !isModuleExplored) || (isShipOwned && !isModulePurchased)")
+		(var isModulePriceVisible:bool = "!_isInCompare && ((isShipExplored && !isModuleExplored) || (isShipOwned && !isModulePurchased))")
 
 		(var isExploreLocked:bool = "isNeedRepair || isOperationsAccountLocked || explorationLocked")
 		(var isManagementOperationsLocked:bool = "isExploreLocked && isModulePurchased")
 		
 
 		
-		(var iconPath:str = "'url:../modules/icon_module' +	moduleType + (	isModulePurchased	? '' :
-																			isModuleExplored	? '_researched'
-																								: '_not_owned') + '.png'")
+		(var iconPath:str = "'url:../modules/icon_module' +	moduleType + (	_isInCompare || isModulePurchased	? '' :
+																			isModuleExplored					? '_researched'
+																												: '_not_owned') + '.png'")
 
 		(var headerText:str = "moduleInfo.nameText ?: ''" (event "moduleInfo.evUpdated"))
 
@@ -236,7 +239,7 @@
 
 		(macro MOUSE_HANDLER_SCOPE)
 
-		(var isClickableSlot:bool = "(isModulePriceVisible || isShipOwned) && !(isManagementOperationsLocked || isInstalled)")
+		(var isClickableSlot:bool = "_isInCompare ? !isInstalled : (isModulePriceVisible || isShipOwned) && !(isManagementOperationsLocked || isInstalled)")
 
 		(var infotipItemBGState:number = "	isInstalled			? SC.Ui_styles.BUTTON_STATE.SELECTED :
 											!isClickableSlot	? SC.Ui_styles.BUTTON_STATE.DISABLED :
@@ -263,6 +266,7 @@
 			(renderer = 'ModuleTooltip')
 			(args
 				_moduleEntity = "_moduleEntity"
+				_isInCompare = "_isInCompare"
 			)
 			(macro DEFAULT_TOOLTIP_BEHAVIOUR "0")
 		)
@@ -273,13 +277,13 @@
 
 		(hblock
 			(style
+				(hitTest = false)
 				(width = 100%)
 				(align = "middle")
 				(paddingTop = "S")
 				(paddingBottom = "S")
 				(paddingLeft = "SXS")
 				(paddingRight = "SXS")
-				(hitTest = false)
 			)
 
 			(block
@@ -301,8 +305,8 @@
 					(block
 						(style
 							(position = "absolute")
-							(vgap = "XS")
 							(hitTest = false)
+							(vgap = "XS")
 							(top = "XS")
 						)
 
@@ -378,13 +382,16 @@
 			_enabled = "isClickableSlot"
 			_soundSet =	"'button_signal'"
 			_methods =	"[ {
-									type:	!isModuleExplored || !isModulePurchased 	? 'inputMapping.onRequest'
-																						: 'inputMapping.onAction',
+									type:	!isModuleExplored || !isModulePurchased || _isInCompare	? 'inputMapping.onRequest'
+																									: 'inputMapping.onAction',
 
-									name:	!isModuleExplored		? 'openResearchModuleWindow' :
+									name:	_isInCompare			? 'setModuleForCompare' :
+											!isModuleExplored		? 'openResearchModuleWindow' :
 											!isModulePurchased		? 'openPurchaseAndInstallModuleWindow'
 																	: 'installModule',
-									args:	!isModuleExplored || !isModulePurchased	?	{ modulePK: modulePK }
+
+									args:	_isInCompare							?	{ moduleId: moduleInfo.id } :
+											!isModuleExplored || !isModulePurchased	?	{ modulePK: modulePK }
 																					:	{ shipId: viewedShipId, moduleId: moduleInfo.id }
 								}]"
 		)

@@ -1,26 +1,18 @@
-(def constant MODULE_ICON_WIDTH 44)
-(def constant MODULE_ICON_HEIGHT 44)
+(def constant STATE_ICON_SIZE 44px)
 
-(def macro STATE_PANEL_CONTAINER_ANIMATION (_width:expression, _enabled:expression)
-	(controller $Animation
-		(bindcall play duration=0.25 from="{widthAnimated: 0}" to="{widthAnimated: _width}" (bind enabled "_enabled"))
-		(bindcall play duration=0.25 delay=0.1 to="{widthAnimated: 0}" action="killAll" (bind enabled "!_enabled"))
-	)
-)
+(def constant LEVEL_SEGMENTS_WIDTH 2px)
+(def constant LEVEL_SEGMENTS_ANGLE_GAP 8)
 
-(def macro STATE_PANEL_APPEAR_DISAPPEAR_ANIMATION (_enabled:expression)
-	(controller $Animation
-		(bindcall play duration=0.3 from={alpha:0, scaleX: 3, scaleY: 3, visible:false} to={alpha:1, scaleX: 1, scaleY: 1, visible:true} easing="Easing.cubic_in" (bind enabled "_enabled"))
-		(bindcall play duration=0.3 to={alpha:0, scaleX: 0, scaleY: 0, visible:false} easing="Easing.cubic_in" (bind enabled "!_enabled"))
-	)
-)
+(def constant LEVEL_SEGMENTS_RADIUS 21px)
+(def constant LEVEL_SEGMENTS_INNER_RADIUS "LEVEL_SEGMENTS_RADIUS - LEVEL_SEGMENTS_WIDTH")
+
 
 (def element StatePanel ()
 	(scope
 		(var aircarrierComponent:dhComponent = "getSingleComponent(CC.aircarrier)")
-		(var controlledSquadronId:number = "aircarrierComponent != null ? aircarrierComponent.controlledSquadronId : DEFAULT_SQUADRON_ID" (event "aircarrierComponent.evControlledSquadronIdChanged"))
-		(var squadronCameraMode:str = "aircarrierComponent.squadronCameraMode" (event "aircarrierComponent.evSquadronCameraModeChanged"))
-		(var isLastLookSquadronCamera:bool = "squadronCameraMode == SquadronCameraModes.SQUADRON_DEAD || squadronCameraMode == SquadronCameraModes.LAST_SQUADRON_ATTACKED")
+		(var controlledSquadronId:number = "aircarrierComponent.controlledSquadronId ?: DEFAULT_SQUADRON_ID" (event "aircarrierComponent.evControlledSquadronIdChanged"))
+		(var squadronCameraMode:str = "aircarrierComponent.squadronCameraMode ?: SQUADRON_CAMERA_MODES.UNKNOWN" (event "aircarrierComponent.evSquadronCameraModeChanged"))
+		(var isLastLookSquadronCamera:bool = "isIn(squadronCameraMode, [SQUADRON_CAMERA_MODES.SQUADRON_DEAD, SQUADRON_CAMERA_MODES.LAST_SQUADRON_ATTACKED])")
 
 		(var statesCollection:dhCollection = "getCollectionByPath(CC.state, 'shipParamsChanged.forStatusPanel.sorted')")
 	)
@@ -31,7 +23,7 @@
 		(flow = "horizontal")
 		(align = "center")
 		(width = 600px)
-		(height = 44px)
+		(height = "STATE_ICON_SIZE")
 		(bind hitTest "controlledSquadronId == DEFAULT_SQUADRON_ID")
 	)
 
@@ -45,194 +37,261 @@
 
 (def element ModifierState (_stateEntity:dhEntity)
 	(scope
-		(var userPrefsComponent:gfx = "$datahub.getSingleComponent(CC.userPrefs)")
-		(var userPrefs:dict = "userPrefsComponent.userPrefs" (event "userPrefsComponent.evUserPrefsChanged"))
-		(macro GET_PREF 'alwaysShowModifiersTimers' "'ui.alwaysShowModifiersTimers'")
+		(struct alwaysShowModifiersTimersPref = GET_PREF_BOOL(_option="'ui.alwaysShowModifiersTimers'"))
 
-		(var cameraEntity:gfx = "$datahub.getSingleEntity(CC.camera)")
-		(var isAltVision:bool = "cameraEntity.camera.altVision" (event "cameraEntity.camera.evAltVisionChanged"))
+		(var cameraComponent:dhComponent = "getSingleComponent(CC.camera)")
+		(var isAltVision:bool = "cameraComponent.altVision" (event "cameraComponent.evAltVisionChanged"))
 		(var stateComponent:dhComponent = "_stateEntity.state")
-		(var stateComponentType:number = "stateComponent.type" (event "stateComponent.evVisualDataChanged"))
-		(var stateStatus:gfx = "stateComponent.status" (event "stateComponent.evStatusChanged"))
+		(var stateId:str = "stateComponent.id")
+		(var stateType:number = "stateComponent.type" (event "stateComponent.evVisualDataChanged"))
+		(var stateStatus:number = "stateComponent.status" (event "stateComponent.evStatusChanged"))
 		(var cycloneState:str = "stateStatus == SC.Battle.CYCLONE_STATE.GOING ? '_' + toLower(SC.Battle.CYCLONE_STATE.VALUE_TO_NAME[SC.Battle.CYCLONE_STATE.GOING]) : ''")
 		(var timeToLiveComponent:dhComponent = "_stateEntity.timeToLive")
-		(var isRemoving:bool = "timeToLiveComponent ? timeToLiveComponent.isRemoving : false" (event "timeToLiveComponent.evRemove") (event "timeToLiveComponent.evCancelRemoving"))
+		(var isRemoving:bool = "toBool(timeToLiveComponent.isRemoving)" (event "timeToLiveComponent.evRemove") (event "timeToLiveComponent.evCancelRemoving"))
 
-		(macro CUSTOM_ELEMENT_VISIBILITY_SCOPE)	
-		(var isSubCustomization:bool = "(customisedElements & SC.Battle.CUSTOM_BATTLE_ELEMENTS.SUB_IMPROVE) > 0")	
-		(var isPingStateInSubImprove:bool = "stateComponent.id == 'waved' && isSubCustomization")  
+		(macro CUSTOM_ELEMENT_VISIBILITY_SCOPE)
+		(var isSubCustomization:bool = "(customisedElements & SC.Battle.CUSTOM_BATTLE_ELEMENTS.SUB_IMPROVE) > 0")
+		(var isPingStateInSubImprove:bool = "stateId == 'waved' && isSubCustomization")
 
 		(var dataComponent:dhComponent = "_stateEntity.dataComponent")
-		(var data:gfx = "dataComponent.data" (event "dataComponent.evDataChanged"))
+		(var data:dict = "dataComponent.data" (event "dataComponent.evDataChanged"))
 
-		(var timerEntity:gfx = "$datahub.getSingleEntity(CC.timer)")
+		(var timerComponent:dhComponent = "getSingleComponent(CC.timer)")
 		(var countDownComponent:dhComponent = "_stateEntity.countDown")
-		(var countDownDuration:number = "countDownComponent.duration ?: -1" (event "countDownComponent.evChanged"))
-		(var isReverse:bool = "countDownComponent ? countDownComponent.isReverse : false" (event "countDownComponent.evChanged"))
-		(var remainTime:number ="countDownComponent	? countDownComponent.endTime - timerEntity.timer.currentTime
-														: 0" (event "timerEntity.timer.evFrequent") (event "countDownComponent.evEndTimeChanged"))
+		(var countDownDuration:number = "countDownComponent.duration ?: INFINITE_TIME" (event "countDownComponent.evChanged"))
+		(var isReverse:bool = "toBool(countDownComponent.isReverse)" (event "countDownComponent.evChanged"))
+		(var remainTime:number = "countDownComponent 	? countDownComponent.endTime - timerComponent.currentTime
+														: 0"
+														(event "timerComponent.evFrequent")
+														(event "countDownComponent.evEndTimeChanged")
+		)
 
 		(var progressComponent:dhComponent = "_stateEntity.progress")
 		(var currentCount:number = "progressComponent.value ?: 0" (event "progressComponent.evChanged"))
+		(var progressMaxValue:number = "progressComponent.max ?: 0" (event "progressComponent.evChanged"))
 
-		(var isInfinite:bool = "countDownDuration == -1")
+		(var isInfinite:bool = "countDownDuration == INFINITE_TIME")
 		(var isProgressBarVisible:bool = "!isInfinite && (remainTime > 0 && remainTime < 3600) && !isRemoving || isPingStateInSubImprove")
 		(var minCalculatedProgress:number = "remainTime && countDownDuration ? min(remainTime / countDownDuration, 1) : 1")
 		(var progress:number = "isProgressBarVisible 	? isReverse ? 1 - minCalculatedProgress
 																	: minCalculatedProgress
-														: 0")
+														: 0"
+		)
 
-		(var showTimer:bool = "isProgressBarVisible && !isPingStateInSubImprove && (isAltVision || alwaysShowModifiersTimers)")
+		(var isLevelIndicator:bool = "isInfinite && progressMaxValue > 1")
+
+		(var isTimerVisible:bool = "isProgressBarVisible && !isPingStateInSubImprove && (isAltVision || alwaysShowModifiersTimersPref.value)")
 
 		(macro HUMAN_READABLE_COUNTDOWN_SCOPE "isProgressBarVisible ? remainTime : 0")
 
-		(var fullElementWidth:number = "MODULE_ICON_WIDTH + 4")
+		(var fullElementWidth:number = "STATE_ICON_SIZE + 4")
 
-		(var backgroundImagePath:str = "	!isProgressBarVisible 																		? 'url:../battle_hud/state_panel/empty_state.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES		? 'url:../battle_hud/state_panel/special/track_'+ stateComponent.id +'.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES	? 'url:../battle_hud/state_panel/special/track_'+ stateComponent.id +'.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES				? 'url:../battle_hud/state_panel/modules/track.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING							? 'url:../battle_hud/state_panel/special/track_emergency_surfacing.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE								? 'url:../battle_hud/state_panel/weather/track.png' :
-											stateComponentType == SC.Battle.ENTITY_STATES.MINEFIELD										? 'url:../battle_hud/state_panel/modules/track.png':
-											stateComponentType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE							? 'url:../battle_hud/state_panel/modules/track.png'
-																																		: 'url:../battle_hud/state_panel/events/track.png'")
+		(var backgroundImagePath:str = "!isProgressBarVisible 															? 'url:../battle_hud/state_panel/empty_state.png' :
+										stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES 		? 'url:../battle_hud/state_panel/special/track_' + stateId + '.png' :
+										stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES 	? 'url:../battle_hud/state_panel/special/track_' + stateId + '.png' :
+										stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES 				? 'url:../battle_hud/state_panel/modules/track.png' :
+										stateType == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING 						? 'url:../battle_hud/state_panel/special/track_emergency_surfacing.png' :
+										stateType == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE 							? 'url:../battle_hud/state_panel/weather/track.png' :
+										stateType == SC.Battle.ENTITY_STATES.MINEFIELD 									? 'url:../battle_hud/state_panel/modules/track.png' :
+										stateType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE 						? 'url:../battle_hud/state_panel/modules/track.png'
+																														: 'url:../battle_hud/state_panel/events/track.png'"
+		)
 
-		(var progressBarImagePath:str = "	!isProgressBarVisible																		? 'url:../battle_hud/state_panel/empty_state.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES		? 'url:../battle_hud/state_panel/special/bar_'+ stateComponent.id +'.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES	? 'url:../battle_hud/state_panel/special/bar_'+ stateComponent.id +'.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES				? 'url:../battle_hud/state_panel/modules/bar.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING							? 'url:../battle_hud/state_panel/special/bar_emergency_surfacing.png' :
-											stateComponent.type == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE								? 'url:../battle_hud/state_panel/weather/bar.png' :
-											stateComponentType == SC.Battle.ENTITY_STATES.MINEFIELD										? 'url:../battle_hud/state_panel/modules/bar.png':
-											stateComponentType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE							? 'url:../battle_hud/state_panel/modules/bar.png'
-																																		: 'url:../battle_hud/state_panel/events/bar.png'")
+		(var progressBarImagePath:str = "	!isProgressBarVisible 															? 'url:../battle_hud/state_panel/empty_state.png' :
+											stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES 		? 'url:../battle_hud/state_panel/special/bar_'+ stateId + '.png' :
+											stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES 	? 'url:../battle_hud/state_panel/special/bar_'+ stateId + '.png' :
+											stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES 				? 'url:../battle_hud/state_panel/modules/bar.png' :
+											stateType == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING 						? 'url:../battle_hud/state_panel/special/bar_emergency_surfacing.png' :
+											stateType == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE 							? 'url:../battle_hud/state_panel/weather/bar.png' :
+											stateType == SC.Battle.ENTITY_STATES.MINEFIELD 									? 'url:../battle_hud/state_panel/modules/bar.png' :
+											stateType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE 						? 'url:../battle_hud/state_panel/modules/bar.png'
+																															: 'url:../battle_hud/state_panel/events/bar.png'"
+		)
 
-		(var iconImagePath:str = "	stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES		?	'url:../battle_hud/state_panel/special/icon_' + stateComponent.id + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES	?	'url:../battle_hud/state_panel/special/icon_' + stateComponent.id + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES				?	'url:../battle_hud/state_panel/modules/' + stateComponent.id + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING							?	'url:../battle_hud/state_panel/special/icon_emergency_surfacing.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.REPAIR										?	'url:../battle_hud/state_panel/events/trigger_regen.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.MINEFIELD									?	'url:../battle_hud/state_panel/special/minefield.png' :
-									stateComponentType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE							?	'url:../battle_hud/state_panel/special/minefield_inactive.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_BLOCKER				?	'url:../battle_hud/state_panel/special/' + stateComponent.id + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.BLUE_LINE									? 	'url:../battle_hud/state_panel/special/blue_line.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.ILLUMINATED									?	'url:../battle_hud/state_panel/weather/lighting_bomb.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.BY_NIGHT										? 	'url:../battle_hud/state_panel/weather/night.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE								?	'url:../battle_hud/state_panel/weather/cyclone' + cycloneState + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_WEATHER				?	'url:../battle_hud/state_panel/weather/' + data['weatherGpName'] + '.png' :
-									stateComponent.type == SC.Battle.ENTITY_STATES.IN_HYDROPHONE_RANGE							?	'url:../battle_hud/state_panel/special/hydrophone_range.png':
-									stateComponent.type == SC.Battle.ENTITY_STATES.HYDROPHONE									?	'url:../battle_hud/state_panel/special/hydrophone.png'
-																																:	'url:../battle_hud/state_panel/events/' + stateComponent.id + '.png'")
+		(var iconImagePath:str = "	stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_SPECIAL_MODULES 		? 'url:../battle_hud/state_panel/special/icon_' + stateId + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_NOT_SPECIAL_MODULES 	? 'url:../battle_hud/state_panel/special/icon_' + stateId + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_MODULES 				? 'url:../battle_hud/state_panel/modules/' + stateId + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING 						? 'url:../battle_hud/state_panel/special/icon_emergency_surfacing.png' :
+									stateType == SC.Battle.ENTITY_STATES.REPAIR 									? 'url:../battle_hud/state_panel/events/trigger_regen.png' :
+									stateType == SC.Battle.ENTITY_STATES.MINEFIELD 									? 'url:../battle_hud/state_panel/special/minefield.png' :
+									stateType == SC.Battle.ENTITY_STATES.MINEFIELD_INACTIVE 						? 'url:../battle_hud/state_panel/special/minefield_inactive.png' :
+									stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_BLOCKER 				? 'url:../battle_hud/state_panel/special/' + stateId + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.BLUE_LINE 									? 'url:../battle_hud/state_panel/special/blue_line.png' :
+									stateType == SC.Battle.ENTITY_STATES.ILLUMINATED 								? 'url:../battle_hud/state_panel/weather/lighting_bomb.png' :
+									stateType == SC.Battle.ENTITY_STATES.BY_NIGHT 									? 'url:../battle_hud/state_panel/weather/night.png' :
+									stateType == SC.Battle.ENTITY_STATES.GLOBAL_CYCLONE 							? 'url:../battle_hud/state_panel/weather/cyclone' + cycloneState + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_WEATHER 				? 'url:../battle_hud/state_panel/weather/' + data['weatherGpName'] + '.png' :
+									stateType == SC.Battle.ENTITY_STATES.IN_HYDROPHONE_RANGE 						? 'url:../battle_hud/state_panel/special/hydrophone_range.png' :
+									stateType == SC.Battle.ENTITY_STATES.HYDROPHONE 								? 'url:../battle_hud/state_panel/special/hydrophone.png' :
+									stateType == SC.Battle.ENTITY_STATES.INSIDE_FIREWATER 							? 'url:../battle_hud/state_panel/special/icon_inside_firewater.png'
+																													: 'url:../battle_hud/state_panel/events/' + stateId + '.png'"
+		)
 
-		(var maskTopOffset:number = "	SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.BURN		? 28 :
-										SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.FLOOD		? 16 :
-										SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.WAVED		? 16 :
-										SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.ACID		? 28 :
-										SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.OIL_LEAK	? 16 :
-										SC.Battle.DAMAGE_MODULES[toUpper(stateComponent.id)] == SC.Battle.DAMAGE_MODULES.WILD_FIRE	? 28 :
-										stateComponentType == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING							? 16
-																																	: 22")
+		(var maskTopOffset:number = "	SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.BURN 		? 28 :
+										SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.FLOOD 		? 16 :
+										SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.WAVED 		? 16 :
+										SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.ACID 		? 28 :
+										SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.OIL_LEAK 	? 16 :
+										SC.Battle.DAMAGE_MODULES[toUpper(stateId)] == SC.Battle.DAMAGE_MODULES.WILD_FIRE 	? 28 :
+										stateType == SC.Battle.ENTITY_STATES.EMERGENCY_SURFACING 							? 16
+																															: 22"
+		)
 
-		(var iconColorTransform:dict = "stateComponent.type == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_BUFFS	? BUFF_COLOR_TRANSFORMS[SC.Common.PORT_BUFF_STATE.VALUE_TO_NAME[stateStatus]]
-																													: {}")
+		(var iconColorTransform:dict = "stateType == SC.Battle.ENTITY_STATES.SHIP_PARAMS_CHANGE_BY_BUFFS 	? BUFF_COLOR_TRANSFORMS[SC.Common.PORT_BUFF_STATE.VALUE_TO_NAME[stateStatus]]
+																											: {}"
+		)
 
 		(var widthAnimated:number = "isRemoving ? 0 : fullElementWidth" watch=false)
 
 		(controller $Animation
-			(play duration=0.25 from="{widthAnimated: 0}" to="{widthAnimated: fullElementWidth}")
-			(bindcall play duration=0.25 to="{widthAnimated: fullElementWidth}" action="kill" (event "timeToLiveComponent.evCancelRemoving"))
-			(bindcall play duration=0.25 delay=0.1 to="{widthAnimated: 0}" (event "timeToLiveComponent.evRemove"))
+			(play
+				duration = 0.25
+				from = "{widthAnimated: 0}"
+				to = "{widthAnimated: fullElementWidth}"
+			)
+			(bindcall play
+				duration = 0.25
+				to = "{widthAnimated: fullElementWidth}"
+				action = "kill"
+				(event "timeToLiveComponent.evCancelRemoving")
+			)
+			(bindcall play
+				duration = 0.25
+				delay = 0.1
+				to = "{widthAnimated: 0}"
+				(event "timeToLiveComponent.evRemove")
+			)
 		)
 	)
 
 	(style
+		(height = 100%)
 		(bind width "widthAnimated")
-		(bind height "MODULE_ICON_HEIGHT")
 	)
-			
-	(controller $Tooltip (renderer = 'ShipStateAttributesTooltip')
-		(args _stateEntity="_stateEntity")
-		(align="top|center")
-		(position="border")
-		(offset=[0, 0])
-		(screenBoundsOffset={left:10, top:10, right:10, bottom:10})
+
+	(controller $Tooltip
+		(renderer = 'ShipStateAttributesTooltip')
+		(args
+			_stateEntity = "_stateEntity"
+		)
+		(align = "top|center")
+		(position = "border")
+		(offset = {x: 0px, y: 0px})
+		(screenBoundsOffset = {left: 10px, top: 10px, right: 10px, bottom: 10px})
 		(macro SIMPLE_TOOLTIP_ANIMATION)
 	)
-	
-	(block
-		(style
-			(position = "absolute")
-			(bind left "widthAnimated/2")
-			(top = "MODULE_ICON_HEIGHT/2")
-		)
 
-		(alpha = "isRemoving ? 0 : 1")
+	(block
+		(class $Fullsize)
+		(style
+			(align = "middle|center")
+			(pivotX = 50%)
+			(pivotY = 50%)
+		)
 
 		(controller $Animation
-			(play	duration=0.3
-					from={alpha:0, scaleX: 3, scaleY: 3, visible:false}
-					to={alpha:1, scaleX: 1, scaleY: 1, visible:true}
-					easing="Easing.cubic_in")
-
-			(bindcall play	duration=0.3
-							to={alpha:1, scaleX: 1, scaleY: 1, visible:true}
-							action="kill"
-							easing="Easing.cubic_in"
-							(event "timeToLiveComponent.evCancelRemoving"))
-					
-			(bindcall play	duration=0.3
-							to={alpha:0, scaleX: 0, scaleY: 0, visible:false}
-							easing="Easing.cubic_in"
-							(event "timeToLiveComponent.evRemove"))
-		)
-		(block
-			(style (position = "absolute"))
-
-			(controller $Instance renderer='StateProgressIndicator' layout=false
-				(bind enabled "toBool(stateComponent)")
-				(args	_progress = "progress"
-						_backgroundImagePath = "backgroundImagePath"
-						_progressBarImagePath = "progressBarImagePath"
-						_iconImagePath = "iconImagePath"
-						_maskTopOffset = "maskTopOffset"
-						_count = "currentCount"
-						_stateColorTransform = "iconColorTransform"
-				)
+			(play
+				duration = 0.3
+				from = {alpha: 0, scaleX: 3, scaleY: 3, visible: false}
+				to = {alpha: 1, scaleX: 1, scaleY: 1, visible: true}
+				easing = "Easing.cubic_in"
 			)
-
-			(bind alpha "alwaysShowModifiersTimers 	? 1 :
-						showTimer					? 0.6
-													: 1")
+			(bindcall play
+				duration = 0.3
+				to = {alpha: 1, scaleX: 1, scaleY: 1, visible: true}
+				action = "kill"
+				easing = "Easing.cubic_in"
+				(event "timeToLiveComponent.evCancelRemoving")
+			)
+			(bindcall play
+				duration = 0.3
+				to = {alpha: 0, scaleX: 0, scaleY: 0, visible: false}
+				easing = "Easing.cubic_in"
+				(event "timeToLiveComponent.evRemove")
+			)
 		)
+
 		
 		(block
-			(class $FullsizeAbsolute)
 			(style
-				(bind align "alwaysShowModifiersTimers ? right|top : center|middle")
+				(width = "STATE_ICON_SIZE")
+				(height = 100%)
+				(bind alpha "isTimerVisible && !alwaysShowModifiersTimersPref.value ? 0.6 : 1")
 			)
 
-			(bind alpha "showTimer ? 1 : 0")
-			(bind visible "showTimer")
-
-			(controller $Animation
-				(bindcall play 	duration=0.15
-								from="{alpha: 0, top: 10, visible: false}"
-								to="{alpha: 1, top: 0, visible: true}"
-								reverse="!(showTimer)"
-								(bind trigger "showTimer")
-								(bind enabled "!alwaysShowModifiersTimers")
-				)
-			)
 			(block
-				(style
-					(bind marginTop "alwaysShowModifiersTimers		? -20 : 0")
-					(bind marginRight "alwaysShowModifiersTimers	? -20 : 0")
+				(class $FullsizeAbsolute)
+
+				(controller $Instance renderer='StateProgressIndicator'
+					(bind enabled "toBool(stateComponent)")
+					(args
+						_progress 				= "progress"
+						_backgroundImagePath 	= "backgroundImagePath"
+						_progressBarImagePath 	= "progressBarImagePath"
+						_iconImagePath 			= "iconImagePath"
+						_maskTopOffset 			= "maskTopOffset"
+						_stateColorTransform 	= "iconColorTransform"
+					)
 				)
+			)
+
+			
+			(block
+				(class $FullsizeAbsolute)
+
+				(controller $Instance renderer='StateCounter'
+					(bind enabled "!isLevelIndicator && currentCount > 1")
+					(args
+						_count = "currentCount"
+					)
+				)
+			)
+
+			
+			(block
+				(class $FullsizeAbsolute)
+				(style
+					(pivotX = -50%)
+					(pivotY = -50%)
+				)
+
+				(controller $Instance renderer='StateLevelSegmentContainer'
+					(bind enabled "toBool(stateComponent) && isLevelIndicator")
+					(args
+						_currentCount = "currentCount"
+						_maxSegments = "progressMaxValue"
+						_colorTransform = "iconColorTransform"
+					)
+				)
+			)
+
+			
+			(block
+				(bind visible "isTimerVisible")
+
+				(class $FullsizeAbsolute)
+				(style
+					(alpha = "isTimerVisible ? 1 : 0")
+					(visualOffsetY = "isTimerVisible ? 0px : 10px")
+					(bind align "alwaysShowModifiersTimersPref.value ? right|top : center|middle")
+				)
+
+				(controller $Animation
+					(bindcall play
+						duration = 0.15
+						from = {alpha: 0, visualOffsetY: 10px, visible: false}
+						to = {alpha: 1, visualOffsetY: 0px, visible: true}
+						action = "killAndContinue"
+						reverse = "!isTimerVisible"
+						(bind trigger "isTimerVisible")
+						(bind enabled "!alwaysShowModifiersTimersPref.value")
+					)
+				)
+
 				(tf
-					(bind class "alwaysShowModifiersTimers ? '$TextDefault22NM' : '$TextDefault26NM'")
+					(bind class "alwaysShowModifiersTimersPref.value ? '$TextDefault22NM' : '$TextDefault26NM'")
 					(class $FontDropShadowFilterStrong)
-					(alpha = "TA")
+					(style (alpha = "TA"))
 					(bind text "countdownText")
 				)
 			)
@@ -245,102 +304,143 @@
 										_progressBarImagePath:str = 'url:../battle_hud/state_panel/empty_state.png',
 										_iconImagePath:str = 'url:../battle_hud/state_panel/empty_state.png',
 										_maskTopOffset:number = 0,
-										_count:number = 0,
 										_stateColorTransform:dict = {})
-	(scope
-		
-		
-		
-		
-		(event evInc)
-		(event evDec)
-		(event evChanged)
-		(var curProgress:number = "_progress * 360")
-		(var countTest:number = "_count" watch=false)
-		(bind countTest "_count" watch=false (event "evInc") (event "evDec"))
-	)
-	(dispatch evInc (bind enabled "_count > countTest") (event "evChanged"))
-	(dispatch evDec (bind enabled "_count < countTest") (event "evChanged"))
-	(dispatch evChanged (bind trigger "_count"))
+	(class $Fullsize)
+	(style (bind backgroundImage "_backgroundImagePath"))
 
 	
-	(controller $Animation
-		(bindcall play duration=0.15 delay=0.00 from={scaleX:1, scaleY:1} to={scaleX:1.8, scaleY:1.8} (event "evInc"))
-		(bindcall play duration=0.15 delay=0.15 from={scaleX:1.8, scaleY:1.8} to={scaleX:0.8, scaleY:0.8} (event "evInc"))
-		(bindcall play duration=0.10 delay=0.30 from={scaleX:0.8, scaleY:0.8} to={scaleX:1.1, scaleY:1.1} (event "evInc"))
-		(bindcall play duration=0.15 delay=0.40 from={scaleX:1.1, scaleY:1.1} to={scaleX:1, scaleY:1} (event "evInc"))
-		(bind enabled "countTest > 1")
-	)
-	(controller $Animation
-		(bindcall play duration=0.15 delay=0.00 from={scaleX:1, scaleY:1} to={scaleX:0.5, scaleY:0.5} (event "evDec"))
-		(bindcall play duration=0.15 delay=0.15 from={scaleX:0.5, scaleY:0.5} to={scaleX:1.2, scaleY:1.2} (event "evDec"))
-		(bindcall play duration=0.10 delay=0.30 from={scaleX:1.2, scaleY:1.2} to={scaleX:0.9, scaleY:0.9} (event "evDec"))
-		(bindcall play duration=0.15 delay=0.40 from={scaleX:0.9, scaleY:0.9} to={scaleX:1, scaleY:1} (event "evDec"))
-		(bind enabled "_count > 1")
-	)
-	(style
-		(width = 0) (height = 0)
-		(align = "center|middle")
-	)
 	(block
+		(class $FullsizeAbsolute)
 		(style
-			(width = 44)
-			(height = 44)
-			(bind backgroundImage "_backgroundImagePath")
+			(align = "center")
+			(bind backgroundImage "_progressBarImagePath")
 		)
-		
-		(block
-			(style
-				(align = "center")
-				(width = 44)
-				(height = 44)
-				(position = "absolute")
-				(bind backgroundImage "_progressBarImagePath")
-			)
-			(block
-				(style
-					(alpha = 0.6)
-					(bind marginTop "_maskTopOffset")
-				)
-				(isMask = true)
-				(controller $Sector
-					(bind arc "curProgress")
-					(bind radius "32")
-					(bind color "0x000000")
-					(bind offset -90)
-				)
-			)
-			(bind colorTransform "_stateColorTransform")
-		)
-		
-		(block
-			(style
-				(position = "absolute")
-				(width = 44)
-				(height = 44)
-				(bind backgroundImage "_iconImagePath")
-			)
-			(bind colorTransform "_stateColorTransform")
-		)
-		
-		
-		(block
-			(bind visible "_count > 1")
 
+		(block
 			(style
-				(position = "absolute")
-				(backgroundColor = 0xAF000000)
-				(bottom = "0")
-				(right = "0")
-				(height = "16px")
-				(bind width "_count > 9 ? '18px' : '11px'")
-				(align = "middle|center")
+				(alpha = 0.6)
+				(bind marginTop "_maskTopOffset")
 			)
-			(tf
-				(class $TextDefaultBoldNM)
-				(alpha = "TA")
-				(bind text "_count")
+			(isMask = true)
+			(controller $Sector
+				(radius = 32)
+				(color = "SC.Ui_styles.SERVICE_COLORS.BLACK")
+				(offset = -90)
+				(bind arc "_progress * 360")
 			)
 		)
+		(bind colorTransform "_stateColorTransform")
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundSize = "fill")
+			(bind backgroundImage "_iconImagePath")
+		)
+		(bind colorTransform "_stateColorTransform")
+	)
+)
+
+(def element StateCounter (_count:number)
+	(style
+		(position = "absolute")
+		(bottom = 0px)
+		(right = 0px)
+		(height = 16px)
+		(align = "middle|center")
+		(backgroundColor = 0xAF000000)
+		(bind width "_count > 9 ? 18px : 11px")
+	)
+
+	(tf
+		(class $TextDefaultBoldNM)
+		(style (alpha = "TA"))
+		(bind text "_count")
+	)
+)
+
+(def element StateLevelSegmentContainer (_currentCount:number, _maxSegments:number, _colorTransform:dict)
+	(block
+		(style (alpha = 0.1))
+		(controller $Sector
+			(radius = "LEVEL_SEGMENTS_RADIUS + 1px")
+			(innerRadius = "LEVEL_SEGMENTS_INNER_RADIUS - 1px")
+			(color = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			(arc = 360)
+		)
+	)
+
+	(controller $Repeat renderer='StateLevelSegment'
+		(bind count "_maxSegments")
+		(args
+			_currentCount = "_currentCount"
+			_maxSegments = "_maxSegments"
+			_colorTransform = "_colorTransform"
+		)
+	)
+)
+
+(def element StateLevelSegment (_currentCount:number, _maxSegments:number, _colorTransform:dict)
+	(scope
+		(event evAnimationForUsedSegment)
+		(var levelSegmentArc:number = "360 / _maxSegments - LEVEL_SEGMENTS_ANGLE_GAP")
+
+		(var segmentBackgroundArcAnimated:number = 0)
+		(var segmentArcAnimated:number = 0)
+
+		(var radiusValue:number = "LEVEL_SEGMENTS_RADIUS * 1.25")
+
+		(var isUsedSegment:bool = "$index < _currentCount")
+
+		(controller $Animation
+			(bindcall play
+				duration = 0.7
+				to = "{segmentBackgroundArcAnimated: levelSegmentArc}"
+				easing = "Easing.cubic_in"
+				watch = false
+				on='addedToStage'
+			)
+
+			(bindcall play
+				keyframes = "[
+						{ time:0.3,		to:{ radiusValue: LEVEL_SEGMENTS_RADIUS * 1.25, segmentArcAnimated: levelSegmentArc }},
+						{ time:0.55,	to:{ radiusValue: LEVEL_SEGMENTS_RADIUS}}
+					]"
+				easing = "Easing.cubic_in"
+				watch = false
+				(event "evAnimationForUsedSegment")
+			)
+		)
+	)
+	(dispatch evAnimationForUsedSegment on='addedToStage' delay=0.7 (bind enabled "isUsedSegment"))
+	(dispatch evAnimationForUsedSegment (bind enabled "isUsedSegment") (bind trigger "isUsedSegment"))
+
+	(block
+		(style (alpha = 0.4))
+		(controller $Sector
+			(radius = "LEVEL_SEGMENTS_RADIUS")
+			(innerRadius = "LEVEL_SEGMENTS_INNER_RADIUS")
+			(color = "SC.Ui_styles.SERVICE_COLORS.BLACK")
+
+			(bind offset "-90 + 0.5 * LEVEL_SEGMENTS_ANGLE_GAP + $index * LEVEL_SEGMENTS_ANGLE_GAP + $index * levelSegmentArc")
+			(bind arc "segmentBackgroundArcAnimated")
+		)
+	)
+
+	(block
+		(bind visible "isUsedSegment")
+
+		(controller $Sector
+			(bind radius "radiusValue")
+			(innerRadius = "LEVEL_SEGMENTS_INNER_RADIUS")
+			(color = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+
+			(bind offset "-90 + 0.5 * LEVEL_SEGMENTS_ANGLE_GAP + $index * LEVEL_SEGMENTS_ANGLE_GAP + $index * levelSegmentArc")
+			(bind arc "segmentArcAnimated")
+		)
+
+		(bind colorTransform "_colorTransform")
 	)
 )

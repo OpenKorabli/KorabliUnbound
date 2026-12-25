@@ -1,65 +1,152 @@
-(def element TorpedoGroupsTTX (_shipTTX:dhStruct)
+(def element TorpedoGroupsTTX (_shipTTX:dhStruct, _fromComparison:bool = false)
 	(scope
-		(var groups:array = "_shipTTX.torpedoGroups.groups")
+		(var groupSummaries:array = "_shipTTX.torpedoGroups.groupSummaries")
 		(var torpedoAlt:dhStruct = "_shipTTX.torpedoGroups.torpedoAlt")
 	)
 	(style (width = 100%))
-	(class $TTXSecondaryPanel)
+	(bind class "_fromComparison ? '$TTXComparisonSecondaryPanel' : '$TTXSecondaryPanel'")
 
 	(block
 		(style (width = 100%))
-		(controller $Repeat
-			(bind enabled "groups")
-			(bind count "groups ? groups.length : 0")
-			(bind renderer "'TorpedoGroupTTX'")
+		(controller $Repeat renderer = 'TorpedoGroupTTX'
+			(bind items "groupSummaries")
 			(args
 				_shipTTX="_shipTTX"
-				_torpedoGroupTTX="groups[$index]"
+				_torpedoGroupTTX="$item"
+				_fromComparison = "_fromComparison"
 			)
 		)
 	)
 
+	
+	
+	(block
+		(style (width = 100%))
+
+		(controller $Instance renderer='ShipParameterNumber'
+			(bind enabled "_shipTTX.subtype == ShipTypes.SUBMARINE")
+			(args
+				_title = 'IDS_SHIP_PARAM_SHOT_DELAY'
+				_value = "_shipTTX.torpedoGroups.reloadTime"
+				_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
+				_zeroValueHidden = true
+				_fromComparison = "_fromComparison"
+			)
+		)
+	)
+
+	
+	
+	
 	(element TTX_INSTANCE_SELECTOR
-		_elementName="torpedoAlt ? 'TorpedoStatsTTX' : 'TorpedoStatsSingleTTX'"
-		_shipTTX="_shipTTX"
-		_value="_shipTTX.torpedoGroups"
+		_elementName = "torpedoAlt ? 'TorpedoStatsTTX' : 'TorpedoStatsSingleTTX'"
+		_shipTTX = "_shipTTX"
+		_value = "_shipTTX.torpedoGroups"
+		_fromComparison = "_fromComparison"
 	)
 )
 
-(def element TorpedoGroupTTX (_shipTTX:dhStruct, _torpedoGroupTTX:dhStruct)
+(def element TorpedoGroupTTX (_shipTTX:dhStruct, _torpedoGroupTTX:dhStruct, _fromComparison:bool = false)
 	(scope
+		(event evExpandAnimChanged)
+		(struct mouseHandler = MOUSE_HANDLER())
+		(struct activeTab = PULL_COMPARED_SHIP_TAB_ID(_id = "SC.Ui_common.COMPARED_SHIP_LAYOUT_DROPDOWN_INDEX.TORPEDO_GROUP" _index="$index"))
+		(var comparedShipInfoComponent:dhComponent = "getSingleComponent(CC.comparedShipInfo)")
+		(var activeDropdowns:array = "comparedShipInfoComponent.activeDropdowns" (event "comparedShipInfoComponent.evActiveDropdownsChanged"))
+		(var isExpanded:bool = "isIn(activeTab.tabId, activeDropdowns)")
+		(var isExpandContentShown:bool = "isExpanded" watch=false)
+		(bind isExpandContentShown "isExpanded" watch=false (event "evExpandAnimChanged"))
+
 		(var isNotSubmarine:bool = "_shipTTX.subtype != ShipTypes.SUBMARINE")
 	)
+	(bindcall externalCall
+		'inputMapping.onAction'
+		"[ 'onClickedTTXParameter', { 'parameterId': SC.Ui_common.COMPARED_SHIP_LAYOUT_DROPDOWN_INDEX.TORPEDO_GROUP, 'indexId': $index } ]"
+		watch=false
+		on='leftClick'
+		(bind enabled "_fromComparison")
+	)
 	(style (width = 100%))
-	(element ShipParameterGunConfiguration
-		_title = "_torpedoGroupTTX.groupName"
-		_gunTTX = "_torpedoGroupTTX"
-
-		(controller $Tooltip
-			(renderer = 'TorpedoGroupTooltipTTX')
-			(args
-				_shipTTX = "_shipTTX"
-				_torpedoGroupTTX = "_torpedoGroupTTX"
-			)
-			(macro TTX_TOOLTIP_STYLES)
+	(hblock
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandler"
 		)
+		(style
+			(width = 100%)
+			(backgroundColor = "NO_COLOR")
+		)
+		(block
+			(bind visible "_fromComparison")
+			(class $TTXComparisonParameterExpandBtn)
 
-		(controller $Instance renderer='ShipParamExcursionButton'
-			(bind enabled "isNotSubmarine")
-			(args
-				_shipTTX="_shipTTX"
-				_excursionId="['_Torpedoes', 0]"
+			(controller $Instance renderer='ButtonExpand'
+				(bind enabled "_fromComparison")
+				(args
+					_expanded = "isExpanded"
+					_isInOverState = "mouseHandler.rollOver"
+					_isInDownState = "mouseHandler.mouseDown"
+				)
+			)
+		)
+		(element ShipParameterGunConfigurationWithoutModelName
+			_title = "_torpedoGroupTTX.groupName"
+			_gunTTX = "_torpedoGroupTTX"
+			_externalDiff = "_shipTTX.torpedoGroups.hasDiff"
+			_hasExpandedBtn = true
+			_fromComparison="_fromComparison"
+
+			(controller $Tooltip
+				(bind enabled "!isExpanded || !_fromComparison")
+				(renderer = 'TorpedoGroupTooltipTTX')
+				(args
+					_shipTTX = "_shipTTX"
+					_torpedoGroupTTX = "_torpedoGroupTTX"
+				)
+				(macro TTX_TOOLTIP_STYLES_WITH_CUSTOM_ANIMATION
+					_delayShow = "_fromComparison ? 0.9 : 0.25"
+				)
+			)
+
+			(controller $Instance renderer='ShipParamExcursionButton'
+				(bind enabled "!_fromComparison && isNotSubmarine")
+				(args
+					_shipTTX="_shipTTX"
+					_excursionId="['_Torpedoes', $index]"
+					_isExcursionOn = false
+				)
+			)
+		)
+	)
+
+	(element COMPARISON_CATEGORY_EXPAND_CONTAINER "isExpanded && _fromComparison"
+		(block
+			(class $TTXComparisonParameter)
+			(style (width = 100%))
+
+			(element TTX_INSTANCE
+				_enabled = "isExpandContentShown && _fromComparison"
+				_elementName = 'TorpedoGroupParameters'
+				_shipTTX = "_shipTTX"
+				_value = "_torpedoGroupTTX"
+				_fromComparison =  "_fromComparison"
+			)
+			(element TTX_INSTANCE
+				_enabled = "isExpandContentShown && _fromComparison"
+				_elementName = 'ComparisonSubmarineTorpedoTTXParameters'
+				_shipTTX = "_shipTTX"
+				_value = "_shipTTX.torpedoGroups"
 			)
 		)
 	)
 )
 
-(def element TorpedoStatsTTX (_shipTTX:dhStruct, _torpedoGroupsTTX:dhStruct)
+(def element TorpedoStatsTTX (_shipTTX:dhStruct, _torpedoGroupsTTX:dhStruct, _fromComparison:bool = false)
 	(style (width = 100%))
 	(element ShipParameterRepeat
 		_title = 'IDS_SHIP_PARAM_TORPEDO_MAX_DIST'
 		_values = "[_torpedoGroupsTTX.torpedo.maxDist, _torpedoGroupsTTX.torpedoAlt.maxDist]"
 		_valueConfigs = "[VALUE_CONFIG.FLOAT, VALUE_CONFIG.KILOMETER]"
+		_fromComparison = "_fromComparison"
 
 		(controller $Tooltip
 			(renderer = 'TorpedoesMaxDistTooltipTTX')
@@ -74,6 +161,7 @@
 		_title = 'IDS_SHIP_PARAM_TORPEDO_SPEED'
 		_values = "[_torpedoGroupsTTX.torpedo.speed, _torpedoGroupsTTX.torpedoAlt.speed]"
 		_valueConfigs = "[VALUE_CONFIG.DEFAULT, VALUE_CONFIG.KNOT]"
+		_fromComparison = "_fromComparison"
 
 		(controller $Tooltip
 			(renderer = 'TorpedoesSpeedTooltipTTX')
@@ -86,12 +174,13 @@
 	)
 )
 
-(def element TorpedoStatsSingleTTX (_shipTTX:dhStruct, _torpedoGroupsTTX:dhStruct)
+(def element TorpedoStatsSingleTTX (_shipTTX:dhStruct, _torpedoGroupsTTX:dhStruct, _fromComparison:bool = false)
 	(style (width = 100%))
 	(element ShipParameterNumber
 		_title = 'IDS_SHIP_PARAM_TORPEDO_MAX_DIST'
 		_value = "_torpedoGroupsTTX.torpedo.maxDist"
 		_valueConfig = "VALUE_CONFIG.KILOMETER"
+		_fromComparison = "_fromComparison"
 
 		(controller $Tooltip
 			(renderer = 'TorpedoesMaxDistTooltipTTX')
@@ -106,6 +195,7 @@
 		_title = 'IDS_SHIP_PARAM_TORPEDO_SPEED'
 		_value = "_torpedoGroupsTTX.torpedo.speed"
 		_valueConfig = "VALUE_CONFIG.KNOT"
+		_fromComparison = "_fromComparison"
 
 		(controller $Tooltip
 			(renderer = 'TorpedoesSpeedTooltipTTX')
@@ -119,11 +209,12 @@
 )
 
 
-(def element TorpedoCanHitClassesTTX (_shipTTX:dhStruct, _torpedoTTX:dhStruct)
+(def element TorpedoCanHitClassesTTX (_shipTTX:dhStruct, _torpedoTTX:dhStruct, _fromComparison:bool = false)
 	(style (width = 100%))
 	(element ShipParameterClassIcons
 		_title = 'IDS_SHIP_PARAM_TORPEDOES_AFFECTED_SHIPS'
 		_values = "_torpedoTTX.canHitClasses"
+		_fromComparison = "_fromComparison"
 
 		(controller $Tooltip
 			(renderer = 'SimpleTTXTooltip')
@@ -185,12 +276,6 @@
 )
 
 (def element TorpedoGroupTooltipTTX (_shipTTX:dhStruct, _torpedoGroupTTX:dhStruct)
-	(scope
-		(var isGroup:bool = "_shipTTX.torpedoGroups != null")
-		(var torpedoes:dhStruct = "isGroup ? _shipTTX.torpedoGroups.groups[0] : _shipTTX.torpedoes")
-		(struct paramsNumShots = TORPEDO_PARAMS_NUM_SHOTS(_torpedoes = "torpedoes"))
-		(struct torpedoChargeIds = SCOPE_GET_TORPEDO_CHARGE_IDS(nFirstReloadTimeShots = "paramsNumShots.nFirstReloadTimeShots" numShotsValue = "paramsNumShots.numShotsValue"))
-	)
 	(style (width = "TTX_TOOLTIP_WIDTH"))
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
@@ -202,37 +287,9 @@
 		(element TooltipSystemHorizontalDivider)
 		(element TOOLTIP_SYSTEM_PARAMS_WRAPPER
 			(element TOOLTIP_SYSTEM_PARAMS_BLOCK
-				(element ShipParameterNumber
-					_title = 'IDS_SHIP_PARAM_SHOT_DELAY'
-					_value = "_torpedoGroupTTX.reloadTime"
-					_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
-					_zeroValueHidden = true
-				)
-				(element ShipParameterNumber
-					_title = "torpedoChargeIds.firstParamShotDeleyIds"
-					_value = "torpedoes.firstReloadTime"
-					_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
-					_zeroValueHidden = true
-				)
-				(element ShipParameterNumber
-					_title = "torpedoChargeIds.secondParamShotDeleyIds"
-					_value = "torpedoes.secondReloadTime"
-					_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
-					_zeroValueHidden = true
-				)
-				(element ShipParameterNumber
-					_title = 'IDS_SHIP_PARAM_TORPEDO_MIN_SWITCH_TIME'
-					_value = "_torpedoGroupTTX.ammoSwitchTime"
-					_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
-					_zeroValueHidden = true
-				)
-				(element ShipParameterNumber
-					_title = 'IDS_SHIP_PARAM_TORPEDO_TUBE_COUNT'
-					_value = "_torpedoGroupTTX.numGuns"
-				)
-				(element ShipParameterNumber
-					_title = 'IDS_SHIP_PARAM_TORPEDO_LOADERS_COUNT'
-					_value = "_torpedoGroupTTX.numLoaders"
+				(element TorpedoGroupParameters
+					_shipTTX = "_shipTTX"
+					_torpedoGroupTTX = "_torpedoGroupTTX"
 				)
 			)
 		)
@@ -249,43 +306,149 @@
 	)
 )
 
+(def element TorpedoGroupParameters (_shipTTX:dhStruct, _torpedoGroupTTX:dhStruct, _fromComparison:bool = false)
+	(scope
+		(var isGroup:bool = "_shipTTX.torpedoGroups != null")
+		(var torpedoes:dhStruct = "isGroup ? _torpedoGroupTTX.groups[0] : _shipTTX.torpedoes")
+		(struct paramsNumShots = TORPEDO_PARAMS_NUM_SHOTS(_torpedoes = "torpedoes"))
+		(struct torpedoChargeIds = SCOPE_GET_TORPEDO_CHARGE_IDS(nFirstReloadTimeShots = "paramsNumShots.nFirstReloadTimeShots" numShotsValue = "paramsNumShots.numShotsValue"))
+	)
+	(style (width = 100%))
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_SHOT_DELAY'
+		_value = "torpedoes.reloadTime"
+		_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterNumber
+		_title = "torpedoChargeIds.firstParamShotDeleyIds"
+		_value = "torpedoes.firstReloadTime"
+		_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterNumber
+		_title = "torpedoChargeIds.secondParamShotDeleyIds"
+		_value = "torpedoes.secondReloadTime"
+		_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_MIN_SWITCH_TIME'
+		_value = "torpedoes.ammoSwitchTime"
+		_valueConfig = "VALUE_CONFIG.SECONDS_NEGATIVE"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_TUBE_COUNT'
+		_value = "_torpedoGroupTTX.barrelCount"
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_LOADERS_COUNT'
+		_value = "torpedoes.numLoaders"
+	)
+	(block
+		(style (width = 100%))
+		(controller $Repeat renderer = 'ShipParameterGunConfiguration'
+			(bind enabled "!_fromComparison")
+			(bind items "_torpedoGroupTTX.groups")
+			(args
+				_gunTTX = "$item"
+			)
+		)
+	)
+)
+
 (def element SubmarineTorpedoTTX (_shipTTX:dhStruct, _submarineTorpedoTTX:dhStruct)
 	(style (width = 100%))
 	(element TTX_AMMO_ROW
-		_title="'IDS_SHIP_PARAM_' + toUpper(_submarineTorpedoTTX.type) + '_AMMO'"
-		_ammoTTX="_submarineTorpedoTTX"
+		_title = "'IDS_SHIP_PARAM_' + _submarineTorpedoTTX.type + '_AMMO'"
+		_ammoTTX = "_submarineTorpedoTTX"
 	)
 	(element TOOLTIP_SYSTEM_PARAMS_WRAPPER
 		(element TOOLTIP_SYSTEM_PARAMS_BLOCK
-			(element ShipParameterClassIcons
-				_title = 'IDS_SHIP_PARAM_TORPEDOES_AFFECTED_SHIPS'
-				_values = "_submarineTorpedoTTX.canHitClasses"
-			)
-			(element ShipParameterNumber
-				_title = 'IDS_SHIP_PARAM_TORPEDO_MAX_DIST'
-				_value = "_submarineTorpedoTTX.maxDist"
-				_valueConfig = "VALUE_CONFIG.KILOMETER"
-			)
-			(element ShipParameterNumber
-				_title = 'IDS_SHIP_PARAM_TORPEDO_DAMAGE'
-				_value = "_submarineTorpedoTTX.damage"
-			)
-			(element ShipParameterPercent
-				_title = 'IDS_SHIP_PARAM_TORPEDO_BURN_PROB'
-				_value = "_submarineTorpedoTTX.burnChance"
-				_valueConfig = "VALUE_CONFIG.PERCENT_FLOAT"
-				_zeroValueHidden = true
-			)
-			(element ShipParameterNumber
-				_title = 'IDS_SHIP_PARAM_TORPEDO_SPEED'
-				_value = "_submarineTorpedoTTX.speed"
-				_valueConfig = "VALUE_CONFIG.KNOT"
-			)
-			(element ShipParameterNumber
-				_title = 'IDS_SHIP_TOOLTIP_VISIBILITY'
-				_value = "_submarineTorpedoTTX.visibility"
-				_valueConfig = "VALUE_CONFIG.KILOMETER_NEGATIVE"
+			(element SubmarineTorpedoTTXParameters
+				_shipTTX = "_shipTTX"
+				_submarineTorpedoTTX = "_submarineTorpedoTTX"
 			)
 		)
+	)
+)
+
+(def element SubmarineTorpedoTTXParameters (_shipTTX:dhStruct, _submarineTorpedoTTX:dhStruct)
+	(style (width = 100%))
+	(element ShipParameterClassIcons
+		_title = 'IDS_SHIP_PARAM_TORPEDOES_AFFECTED_SHIPS'
+		_values = "_submarineTorpedoTTX.canHitClasses"
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_MAX_DIST'
+		_value = "_submarineTorpedoTTX.maxDist"
+		_valueConfig = "VALUE_CONFIG.KILOMETER"
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_DAMAGE'
+		_value = "_submarineTorpedoTTX.damage"
+	)
+	(element ShipParameterPercent
+		_title = 'IDS_SHIP_PARAM_TORPEDO_BURN_PROB'
+		_value = "_submarineTorpedoTTX.burnChance"
+		_valueConfig = "VALUE_CONFIG.PERCENT_FLOAT"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterPercent
+		_title = 'IDS_SHIP_PARAM_TORPEDO_FLOOD_PROB'
+		_value = "_submarineTorpedoTTX.floodChance"
+		_valueConfig = "VALUE_CONFIG.PERCENT_FLOAT"
+		_zeroValueHidden = true
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_PARAM_TORPEDO_SPEED'
+		_value = "_submarineTorpedoTTX.speed"
+		_valueConfig = "VALUE_CONFIG.KNOT"
+	)
+	(element ShipParameterNumber
+		_title = 'IDS_SHIP_TOOLTIP_VISIBILITY'
+		_value = "_submarineTorpedoTTX.visibility"
+		_valueConfig = "VALUE_CONFIG.KILOMETER_NEGATIVE"
+	)
+)
+
+(def element ComparisonSubmarineTorpedoTTXParameters (_shipTTX:dhStruct, _torpedoGroupsTTX:dhStruct)
+	(style (width = 100%))
+	(block
+		(style
+			(width = 100%)
+			(bind marginTop "_torpedoGroupsTTX.torpedo != null ? XXS : 0")
+		)
+		(controller $Instance renderer = 'COMPARISON_TTX_AMMO_ROW'
+			(bind enabled "_torpedoGroupsTTX.torpedo != null")
+			(args
+				_title = "'IDS_SHIP_PARAM_' + _torpedoGroupsTTX.torpedo.type + '_AMMO'"
+			)
+		)
+	)
+
+	(element TTX_INSTANCE
+		_elementName = 'SubmarineTorpedoTTXParameters'
+		_shipTTX = "_shipTTX"
+		_value = "_torpedoGroupsTTX.torpedo"
+	)
+
+	(block
+		(style
+			(width = 100%)
+			(bind marginTop "_torpedoGroupsTTX.torpedoAlt != null ? XXS : 0")
+		)
+		(controller $Instance renderer = 'COMPARISON_TTX_AMMO_ROW'
+			(bind enabled "_torpedoGroupsTTX.torpedoAlt != null")
+			(args
+				_title = "'IDS_SHIP_PARAM_' + _torpedoGroupsTTX.torpedoAlt.type + '_AMMO'"
+			)
+		)
+	)
+	(element TTX_INSTANCE
+		_elementName = 'SubmarineTorpedoTTXParameters'
+		_shipTTX = "_shipTTX"
+		_value = "_torpedoGroupsTTX.torpedoAlt"
 	)
 )

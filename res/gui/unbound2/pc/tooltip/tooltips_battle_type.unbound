@@ -179,15 +179,29 @@
 		(macro PULL_BATTLE_TYPE_SCOPE "_battleTypeEntityId")
 		(macro PRIME_TIME_DATA_SCOPE "battleTypeEntity")
 
+		(struct balancerHeaderData = BALANCER_HEADER_DATA())
+		(var isLukomoryeBattle:bool = "balancerHeaderData.selectedEventBattleId == SC.Common.EVENT_BATTLE_ID.LUKOMORYE")
+
 		(var eventBattleStateComponent:dhComponent = "battleTypeEntity.eventBattleState")
 		(var eventBattleName:str = "eventBattleStateComponent.name ?: ''" (event "eventBattleStateComponent.evChanged"))
 
 		
 		(var eventMouseInstructionText:str = "eventBattleName ? tr('IDS_CHOOSE_' + toUpper(SC.Common.BATTLE_TYPES.EVENT_BATTLE + '_' + eventBattleName)) : ''")
-		(macro BATTLE_TYPE_TOOLTIP_MOUSE_INSTRUCTION_SCOPE "battleTypeComponent" "battleTypeEntity.id" "_isFromPort" "isActivePrimeTime || !isPrimeTime" "eventMouseInstructionText")
+		(macro BATTLE_TYPE_TOOLTIP_MOUSE_INSTRUCTION_SCOPE
+			_battleTypeComponent = "battleTypeComponent"
+			_battleTypeEntityId = "battleTypeEntity.id"
+			_isFromPort = "_isFromPort"
+			_isActiveSprint = "isActivePrimeTime || !isPrimeTime"
+			_customMouseInstructionText = "eventMouseInstructionText"
+		)
 
 		(var currentEventId:number = "eventBattleStateComponent ? eventBattleStateComponent.eventId : 0" (event "eventBattleStateComponent.evChanged"))
 		(var eventBattleParamsEntity:dhEntity = "getPrimaryEntity(CC.eventBattleParams, currentEventId)")
+		(var paidBattleEnterComponent:dhComponent = "eventBattleParamsEntity.paidBattleEnter")
+		(var battleEnterCurrency:str = "paidBattleEnterComponent.currency")
+
+		(var accountResource:dhComponent = "getSingleComponent(CC.accountResource)")
+		(var battleEnterAccountResource:number = "accountResource[battleEnterCurrency]" (event "accountResource.evChangedClientum_1"))
 
 		(macro TIME_OF_BATTLE_EVENT "battleTypeEntity")
 		(macro COUNTDOWN_SCOPE "'formattedSeasonTimeStamp'" "finishTime" "'HIGHESTDAYS'" "''" "true")
@@ -205,7 +219,7 @@
 															:	{	_text: tr(subst('IDS_EVENT_BATTLE_PRIME_TIME_ENDS_IN',[],{_timeLeft: formattedCountDown})),
 																	_unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DATE_ATTENTION }")
 	)
-	(style (width = 320px))
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
 	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
@@ -218,7 +232,9 @@
 
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "isPrimeTime || isActiveByStartTime"))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isPrimeTime || isActiveByStartTime")
+			)
 		)
 
 		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="isPrimeTime || isActiveByStartTime"
@@ -239,11 +255,119 @@
 
 		(block
 			(style (width = 100%))
-			(element TooltipSystemHorizontalDivider)
-			(element TooltipSystemStatusLine
-				_unifiedStatus = "mouseInstructionsParams._unifiedStatus"
-				_text = "mouseInstructionsParams._text"
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isLukomoryeBattle")
 			)
+		)
+
+		(block
+			(bind visible "isLukomoryeBattle")
+			(style (width = 100%))
+			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+			(controller $Instance renderer='TooltipSystemPriceTagLine'
+				(bind enabled "isLukomoryeBattle")
+				(args
+					_title = 'IDS_CURRENCY_CLIENTUM_1'
+					_priceInfo = "{
+						finalPrice: battleEnterAccountResource,
+						currency: battleEnterCurrency
+					}"
+				)
+			)
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "mouseInstructionsParams._unifiedStatus"
+			_text = "mouseInstructionsParams._text"
+		)
+	)
+)
+
+(def element ArcadeBattleTypeTooltip (_battleTypeEntityId:number, _isFromPort:bool = false)
+	(scope
+		(macro PULL_BATTLE_TYPE_SCOPE "_battleTypeEntityId")
+
+		(var eventBattleStateComponent:dhComponent = "battleTypeEntity.eventBattleState")
+		(var eventBattleName:str = "eventBattleStateComponent.name ?: ''" (event "eventBattleStateComponent.evChanged"))
+
+		
+		(var tooltipHeaderText:str = "subst('IDS_SUBST_ARCADEBATTLE', [], { eventBattleName: tr('IDS_' + eventBattleName)})")
+		(var eventMouseInstructionText:str = "eventBattleName ? subst('IDS_MOUSE_INSTRUCTION_CHOOSE', [], { _battleType: tooltipHeaderText }) : ''")
+		(macro BATTLE_TYPE_TOOLTIP_MOUSE_INSTRUCTION_SCOPE
+			_battleTypeComponent = "battleTypeComponent"
+			_battleTypeEntityId = "battleTypeEntity.id"
+			_isFromPort = "_isFromPort"
+			_customMouseInstructionText = "eventMouseInstructionText"
+		)
+
+		(macro TIME_OF_BATTLE_EVENT "battleTypeEntity")
+		(var isActiveByStartTime:bool = "startTime <= serverTime && finishTime >= serverTime")
+
+		(var arcadeScheduleComponent:dhComponent = "getSingleComponent(CC.arcadeSchedule)")
+		(var arcadeScheduleFinishDay:number = "arcadeScheduleComponent.finishDayTime" (event "arcadeScheduleComponent.evFinishDayTimeChanged"))
+
+		
+		(macro COUNTDOWN_SCOPE "'formattedSeasonEndsTimeStamp'" "arcadeScheduleFinishDay" "'HIGHESTDAYS'" "''" "true")
+		(var timeSeasonLeft:str = "subst('IDS_SUBST_EVENT_SEASON_ENDS_IN', [], {_timeLeft: formattedSeasonEndsTimeStamp })")
+		(var daysLeftToSeasonEnd:number = "round((arcadeScheduleFinishDay - serverTime) / DAY_IN_SEC)")
+		(var isLessSeasonThenDay:bool = "daysLeftToSeasonEnd < 1")
+		(var seasonArcadeLineData:dict = "{	_text: timeSeasonLeft,
+											_unifiedStatus: isLessSeasonThenDay	?	SC.Ui_styles.UNIFIED_STATUS.CALENDAR_ATTENTION
+																				:	SC.Ui_styles.UNIFIED_STATUS.CALENDAR}")
+
+		
+		(macro COUNTDOWN_SCOPE "'formattedSeasonTimeStamp'" "finishTime" "'HIGHESTDAYS'" "''" "true")
+		(var timeToNextBattletypeLeft:str = "subst('IDS_EVENT_BATTLE_PRIME_TIME_ENDS_IN', [], {_timeLeft: formattedSeasonTimeStamp })")
+		(var daysLeftToBattleTypeEnd:number = "round((finishTime - serverTime) / DAY_IN_SEC)")
+		(var isEventLessThenDay:bool = "daysLeftToBattleTypeEnd < 1")
+		(var eventStatusLineData:dict = "{	_text: timeToNextBattletypeLeft,
+											_unifiedStatus: isEventLessThenDay	?	SC.Ui_styles.UNIFIED_STATUS.DATE_ATTENTION
+																				:	SC.Ui_styles.UNIFIED_STATUS.DATE}")
+	)
+
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderWithIconAndText
+			_imageWidth = 20px
+			_imageHeight = 20px
+			_imageUrl = "'url:../service_kit/battle_types/' + battleType + '_tiny.png'"
+			_headerText = "tooltipHeaderText"
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isActiveByStartTime")
+			)
+		)
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="isActiveByStartTime"
+			
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isActiveByStartTime"
+				(element TooltipSystemStatusLine
+					_unifiedStatus = "eventStatusLineData._unifiedStatus"
+					_text = "eventStatusLineData._text"
+				)
+			)
+
+			
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isActiveByStartTime"
+				(element TooltipSystemStatusLine
+					_unifiedStatus = "seasonArcadeLineData._unifiedStatus"
+					_text = "seasonArcadeLineData._text"
+				)
+			)
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "mouseInstructionsParams._unifiedStatus"
+			_text = "mouseInstructionsParams._text"
 		)
 	)
 )
@@ -653,34 +777,6 @@
 		(element TooltipSystemStatusLine
 			_unifiedStatus = "mouseInstructionsParams._unifiedStatus"
 			_text = "mouseInstructionsParams._text"
-		)
-	)
-)
-
-(def element TrialBattleTypeTooltip ()
-	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
-	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
-
-	(scope
-		(var selfPlayerEntity:dhEntity = "getSingleEntity(CC.accountSelf)")
-		(var isInDivision:bool = "selfPlayerEntity.hasComponent(CC.preBattlePlayerSimple)")
-
-		(var unifiedStatus:str = "isInDivision ? SC.Ui_styles.UNIFIED_STATUS.WARNING : SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT")
-		(var statusText:str = "isInDivision ? 'IDS_DIVISIONS_ARE_UNAVAILABLE_IN_TRIALS' : 'IDS_CHOOSE_' + SC.Common.BATTLE_TYPES.TRIAL_BATTLE")
-	)
-
-	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
-		(element TooltipSystemHeaderWithIconAndText
-			_imageWidth = 20px
-			_imageHeight = 20px
-			_imageUrl = "'url:../service_kit/battle_types/' + SC.Common.BATTLE_TYPES.TRIAL_BATTLE + '_tiny.png'"
-			_headerText = "'IDS_' + SC.Common.BATTLE_TYPES.TRIAL_BATTLE"
-		)
-
-		(element TooltipSystemHorizontalDivider)
-		(element TooltipSystemStatusLine
-			_unifiedStatus = "unifiedStatus"
-			_text = "statusText"
 		)
 	)
 )

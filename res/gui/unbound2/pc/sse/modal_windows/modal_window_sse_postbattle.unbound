@@ -1,22 +1,34 @@
-(def element ModalWindowPostBattleSSE (tasksCollectionName:str)
+(def constant BATTLE_RESULT_SSE_TAB_RENDERER "{
+	SC.Common.POST_BATTLE_SSE_TAB.PINNED:		'PostBattlePinnedTasksList',
+	SC.Common.POST_BATTLE_SSE_TAB.NOT_PINNED:	'NotPostBattleSSEPinnedTasksList'
+}")
+
+(def element ModalWindowPostBattleSSE (tasksCollectionName:str, pinnedTasksData:dict, arenaId:number) 
 	(macro MODAL_WINDOW_INIT)
 	(macro MODAL_WINDOW_BG)
 	(scope
-		(event evBroadcastSelectedItemUpwards)
+		(var notPinnedSseTasksCollection:dhCollection = "getCollectionByPath(CC.sseCorePersistent, tasksCollectionName + '.unpinnedCollection.sortedModal')")
+		(var sessionPrefs:dhComponent = "getSingleComponent(CC.sessionPreference)")
 
-		(var postBattleSseTasksCollection:dhCollection = "getCollection(CC.sseCorePersistent).getChildByPath(tasksCollectionName + '.sortedModal')")
-		(var postBattleSseTasksLen:number = "postBattleSseTasksCollection.length ?: 0")
-		(var isEmpty:bool = "postBattleSseTasksLen == 0")
-	
-		(var selectedSseId:number = "postBattleSseTasksCollection[0].id")
-		(bind selectedSseId "$event.sseId" init=false watch=false (event "evBroadcastSelectedItemUpwards"))
+		(var sseTasks:array =			"pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE]")
+		(var campaignsTasks:array =		"pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS]")
+		(var isPinnedTabDisabled:bool =	"!toBool(campaignsTasks) && !toBool(sseTasks)")
+
+		(var postBattleSseTasksTabIndex:number = "	isPinnedTabDisabled	? SC.Common.POST_BATTLE_SSE_TAB.NOT_PINNED
+																			 : sessionPrefs.PBSBattleTasksTabIndex"
+													(event "sessionPrefs.evPBSBattleTasksTabIndexChanged"))
 	)
+	(bindcall externalCall 'direct.action' "['setSessionPref', {prefName: 'PBSBattleTasksTabIndex', newValue: SC.Common.POST_BATTLE_SSE_TAB.NOT_PINNED}]" (bind enabled "isPinnedTabDisabled"))
+
 	(class $Fullsize)
 	(style (align = "center"))
 
 	(block
 		(macro DEFAULT_MODAL_WINDOW_ANIMATION 1)
-		(style (width = 100%))
+		(style
+			(width = 100%)
+			(marginBottom = "MS")
+		)
 
 		(element ModalWindowHeaderFullSize
 			_windowName =		'IDS_BATTLE_TASKS'
@@ -27,47 +39,161 @@
 		)
 	)
 
-	(hblock
-		(macro DEFAULT_MODAL_WINDOW_ANIMATION 2)
-		(bind visible "!isEmpty")
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 1.5)
+		(element BattleResultsBattleTabButtons
+			_currentTabIndex = "postBattleSseTasksTabIndex"
+			_isPinnedTabDisabled = "isPinnedTabDisabled"
+		)
+	)
 
+	(block
 		(class $Fullsize)
-		(style (align = "center") (paddingTop = "{ 720:L, 1080:XL }") (paddingBottom = "{ 720:M, 1080:L }"))
+		(controller $Instance
+			(bind renderer "BATTLE_RESULT_SSE_TAB_RENDERER[postBattleSseTasksTabIndex]")
+			(args
+				_sseTasksCollection = "notPinnedSseTasksCollection"
+				_pinnedTasksData = "pinnedTasksData"
+				_arenaId = "arenaId"
+			)
+		)
+	)
+)
 
-		(element DeclareBlurLayer)
+(def element PostBattlePinnedTasksList (_pinnedTasksData:dict, _arenaId:number)
+	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
+	(scope
+		(event evBroadcastSelectedItemUpwards)
+		(event evCampaignsTaskSelected)
+		(event evSseTaskSelected)
 
-		(block
-			(macro DEFAULT_MODAL_WINDOW_ANIMATION 3)
-			(style
-				(height = 100%)
-				(width = { 1280:332px, 1920:448px })
-				(paddingRight = "-DEFAULT_SCROLL_TRACK_SIZE")
+		(var sseTasks:array =				"_pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE]")
+		(var campaignsTasks:array =			"_pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS]")
+		(var isCampaignsEmpty:bool =		"!toBool(campaignsTasks)")
+		(var isSSEEmpty:bool =				"!toBool(sseTasks)")
+		(var isEmpty:bool =					"isCampaignsEmpty && isSSEEmpty")
+
+		(var selectedTaskType:number = "!isSSEEmpty			? SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE :
+										!isCampaignsEmpty	? SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS
+															: SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.INVALID")
+
+		(bind selectedTaskType "$event.sseId	? SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE
+												: SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS"
+								init=false watch=false (event "evBroadcastSelectedItemUpwards"))
+
+		(var isSseTaskSelected:bool =		"selectedTaskType == SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE")
+		(var isCampaignsTaskSelected:bool =	"selectedTaskType == SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS")
+
+		(var selectedTaskEntity:dhEntity = "$event.sseId 				? getEntity($event.sseId) :
+											$event.campaignId			? getEntity($event.campaignId) :
+											isSseTaskSelected			? getPrimaryEntity(CC.sseCore, sseTasks[0][SC.Common.POST_BATTLE_TASK_INDEXES.ID]) :
+											isCampaignsTaskSelected		? getPrimaryEntity(CC.campaignTaskParams, campaignsTasks[0][SC.Common.POST_BATTLE_TASK_INDEXES.ID])
+																		: null"
+											watch=false (event "evBroadcastSelectedItemUpwards"))
+
+		(var selectedTaskId:number = "selectedTaskEntity.id ?: SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+
+		(var newbieQuestEntity:dhEntity = "getPrimaryEntity(CC.newbieQuest, selectedTaskEntity.sseCore.id)")
+		(var isNewbieQuest:bool = "newbieQuestEntity != null")
+
+		(var detailedCardRenderer:str = "	isCampaignsTaskSelected ? 'CampaignCardDetailed' :
+											isNewbieQuest			? 'NewbieQuestCardFull'
+																	: 'SseCardDetailed'")
+
+		(bind selectedTaskId "$event.sseId ?: $event.campaignId" init=false watch=false (event "evBroadcastSelectedItemUpwards"))
+	)
+
+	(bind visible "!isEmpty")
+	(class $Fullsize)
+
+	(style
+		(flow = "horizontal")
+		(align = "center")
+		(paddingTop = "{ 720:L, 1080:XL }")
+		(paddingBottom = "{ 720:M, 1080:L }")
+	)
+
+	(element DeclareBlurLayer)
+
+
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 2)
+		(style
+			(height = 100%)
+			(width = { 1280:332px, 1920:448px })
+			(paddingRight = "-DEFAULT_SCROLL_TRACK_SIZE")
+		)
+
+		(scrollArea
+			(class $Fullsize)
+
+			(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+				_singleStep = "100px"
+				_wheelScrollAcceleration = "0.8"
+				_maxScrollingAnimatedDistance = "280"
 			)
 
-			(scrollArea
-				(class $Fullsize)
-				(style (backgroundColor = "NO_COLOR"))
+			(repeatController = 'SseCardSimpleContainer')
+			(scrollPerItem = true)
 
-				(macro DEFAULT_VERTICAL_SCROLL_PARAMS
-					_singleStep = "100px"
-					_wheelScrollAcceleration = "0.8"
-					_maxScrollingAnimatedDistance = "280"
+			(content
+				(style
+					(width = 100%)
+					(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
 				)
 
-				(repeatController = 'SseCardSimpleContainer')
-				(scrollPerItem = true)
+				(tf
+					(bind visible "!isSSEEmpty")
+					(class $TextDefaultBold22NM)
+					(style
+						(alpha = "TA")
+						(marginBottom = "M")
+					)
+					(text = 'IDS_SSE_TASKS')
+				)
 
-				(content
+				(block
 					(style
 						(width = 100%)
-						(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+						(marginBottom = "MS")
+						(vgap = 6px)
 					)
 
-					(controller $DynamicRepeat renderer='SseCardSimpleWrapper' name='SseCardSimpleContainer'
-						(bind count "postBattleSseTasksLen")
+					(controller $DynamicRepeat renderer='SseCardPostBattleWrapper' name='SseCardPostBattleContainer'
+						(bind items "_pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.SSE]")
 						(args
-							_sseCollection = "postBattleSseTasksCollection"
-							_selectedSseId = "selectedSseId"
+							_selectedSseId = "selectedTaskId"
+							_sseCoreId = "$item[SC.Common.POST_BATTLE_TASK_INDEXES.ID]"
+							_battleTaskStatus = "$item[SC.Common.POST_BATTLE_TASK_INDEXES.STATUS]"
+							_arenaId = "_arenaId"
+						)
+						(itemHeight = 78px)
+						(itemOffset = 156px)
+					)
+				)
+
+				(tf
+					(bind visible "!isCampaignsEmpty")
+					(class $TextDefaultBold22NM)
+					(style
+						(marginBottom = "M")
+						(alpha = "TA")
+					)
+					(text = 'IDS_CAMPAIGNS_TASKS')
+				)
+
+				(block
+					(bind visible "!isCampaignsEmpty")
+					(style
+						(width = 100%)
+						(vgap = 6px)
+					)
+
+					(controller $DynamicRepeat renderer='CampaignsPostBattleTaskItem' name='CampaignsBasketTaskContainer'
+						(bind items "_pinnedTasksData[SC.Common.PINNED_TASKS_IN_BATTLE_TYPES.CAMPAIGNS]")
+						(args
+							_campaignTaskEntity = "getPrimaryEntity(CC.campaignTaskParams, $item[SC.Common.POST_BATTLE_TASK_INDEXES.ID])"
+							_selectedId = "selectedTaskId"
 						)
 						(itemHeight = 78px)
 						(itemOffset = 156px)
@@ -75,31 +201,127 @@
 				)
 			)
 		)
+	)
 
-		(block 
-			(macro DEFAULT_MODAL_WINDOW_ANIMATION 4)
-			(style
-				(height = 100%)
-				(width = 867px)
-				(marginLeft = "{ 1280:M, 1920:L }")
-				(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+	(block 
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 3)
+		(style
+			(height = 100%)
+			(width = 867px)
+			(marginLeft = "{ 1280:M, 1920:L }")
+			(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+		)
+
+		(controller $Animation
+			(bindcall play
+				keyframes = "[
+					{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
+					{ time:0.2,		to:{ alpha:0, visualOffsetY: 10px }},
+					{ time:0.35,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
+				]"
+				action = "kill"
+				(event "evBroadcastSelectedItemUpwards")
+			)
+		)
+
+		(controller $Instance
+			(bind enabled "selectedTaskEntity != null")
+			(bind renderer "detailedCardRenderer")
+			(args
+				_sseEntityId = "selectedTaskId"
+				_campaignEntityId = "selectedTaskId"
+				_isPinnedForBattle = true
+				_questEntity = "newbieQuestEntity"
+			)
+		)
+	)
+)
+
+(def element NotPostBattleSSEPinnedTasksList (_sseTasksCollection:dhCollection)
+	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
+	(scope
+		(event evBroadcastSelectedItemUpwards)
+		(var isEmpty:bool = "_sseTasksCollection.length == 0")
+		(var selectedSseId:number = "_sseTasksCollection[0].id")
+		(bind selectedSseId "$event.sseId" init=false watch=false (event "evBroadcastSelectedItemUpwards"))
+	)
+	(bind visible "!isEmpty")
+	(style (flow = "horizontal"))
+
+	(macro DEFAULT_MODAL_WINDOW_ANIMATION 1)
+
+	(class $Fullsize)
+	(style
+		(align = "center")
+		(paddingTop = "{ 720:L, 1080:XL }")
+		(paddingBottom = "{ 720:M, 1080:L }")
+	)
+
+	(element DeclareBlurLayer)
+
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 2)
+		(style
+			(height = 100%)
+			(width = { 1280:332px, 1920:448px })
+			(paddingRight = "-DEFAULT_SCROLL_TRACK_SIZE")
+		)
+
+		(scrollArea
+			(class $Fullsize)
+			(style (backgroundColor = "NO_COLOR"))
+
+			(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+				_singleStep = "100px"
+				_wheelScrollAcceleration = "0.8"
+				_maxScrollingAnimatedDistance = "280"
 			)
 
-			(controller $Animation
-				(bindcall play
-					keyframes = "[
-						{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
-						{ time:0.2,		to:{ alpha:0, visualOffsetY: 10px }},
-						{ time:0.35,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
-					]"
-					action = "kill"
-					(event "evBroadcastSelectedItemUpwards")
+			(repeatController = 'SseCardSimpleContainer')
+			(scrollPerItem = true)
+
+			(content
+				(style
+					(width = 100%)
+					(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+				)
+
+				(controller $DynamicRepeat renderer='SseCardSimpleWrapper' name='SseCardSimpleContainer'
+					(bind count "_sseTasksCollection.length")
+					(args
+						_sseCollection = "_sseTasksCollection"
+						_selectedSseId = "selectedSseId"
+					)
+					(itemHeight = 78px)
+					(itemOffset = 156px)
 				)
 			)
+		)
+	)
 
-			(element SseCardDetailed
-				_sseEntityId = "selectedSseId"
+	(block 
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 3)
+		(style
+			(height = 100%)
+			(width = 867px)
+			(marginLeft = "{ 1280:M, 1920:L }")
+			(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+		)
+
+		(controller $Animation
+			(bindcall play
+				keyframes = "[
+					{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
+					{ time:0.2,		to:{ alpha:0, visualOffsetY: 10px }},
+					{ time:0.35,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
+				]"
+				action = "kill"
+				(event "evBroadcastSelectedItemUpwards")
 			)
+		)
+
+		(element SseCardDetailed
+			_sseEntityId = "selectedSseId"
 		)
 	)
 )

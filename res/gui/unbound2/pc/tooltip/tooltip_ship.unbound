@@ -1,5 +1,3 @@
-(def constant TOOLTIP_SHIP_MAX_WIDTH 300)
-
 (def element ShipExtendedTooltip (	_shipId:number,
 									_isFromTree:bool=false,
 									_isFromTTX:bool=false,
@@ -39,10 +37,10 @@
 		(var hasShipRole:bool = "!shipRole.empty")
 
 		
-		(var exp:number = "upgradableShipInfo.exp ?: 0" (event "upgradableShipInfo.evUpdateConfig"))
+		(var exp:number = "upgradableShipInfo.exp ?: 0" (event "upgradableShipInfo.evExpChanged"))
 		(var expInfo:dict = "{ finalPrice: exp, currency: SC.Common.CURRENCIES.XP}")
 
-		(var isSpecial:bool = "shipInfo.isSpecial" (event "shipInfo.evUpdate"))
+		(var isSpecial:bool = "shipInfo.uiSpecial" (event "shipInfo.evUpdate"))
 		(var isFarming:bool = "shipInfo.isFarming" (event "shipInfo.evUpdate"))
 		(var shipLevel:number = "shipEntity.ship.level ?: 0")
 
@@ -113,7 +111,6 @@
 		(var isPurchasePriceVisible:bool = "shipBuyPrice.info && !isOwned && !_isRewards && !(isEventLike || isEarlyAccess) && !isInRepairDock && !_isResurrectionModal")
 		(var isResearchPriceVisible:bool = "shipExplorePrice.info && !isExplored && !isResearchReady && !isSuperShip && isPurchasePriceVisible && !_isResurrectionModal")
 		(var isResearchProgressVisible:bool = "!isExplored && shipExp > 0 && !isResearchReady")
-		(var isUpgradeableExclOrUlt:bool = "shipGroup == SC.Ships.SHIP_GROUPS.UPGRADEABLE_EXCL || shipGroup == SC.Ships.SHIP_GROUPS.UPGRADEABLE_ULT")
 
 		
 		(macro FEATURES "13")
@@ -133,16 +130,20 @@
 		
 		(var shipMasteryStatus:number = "shipEntity.shipMastery.status ?: 0" (event "shipEntity.shipMastery.evStatusChanged"))
 		(var masteryRank:number = "shipEntity.shipMastery.rank ?: 0" (event "shipEntity.shipMastery.evRankChanged"))
+		(var masteryTier:number = "shipEntity.shipMastery.tier ?: 0" (event "shipEntity.shipMastery.evTierChanged"))
 		(var isShipMasteryVisible:bool = "shipEntity.shipMastery != null && masteryRank > 1")
-		(var isMasteryTaskStatusVisible:bool = "isOwned && shipMasteryStatus == SC.Common.SHIP_MASTERY_STATUSES.TASKS_IN_PROGRESS")
 
 		
 		(var mouseInstructions:array = "_isFromTree		? viewedShipId == shipId			?	[	{	text: 'IDS_SHOW_TTX_MOUSE_INSTRUCTION',
-																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT }]
+																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT },
+																									{	text: 'IDS_HINT_RIGHT_CLICK_FOR_CONTEXT_MENU',
+																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT } ]
 																							:	[	{	text: 'IDS_GO_TO_MODULES_MOUSE_INSTRUCTION',
 																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT },
 																									{	text: 'IDS_SHOW_TTX_MOUSE_INSTRUCTION',
-																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_DOUBLE_LEFT }] :
+																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_DOUBLE_LEFT },
+																									{	text: 'IDS_HINT_RIGHT_CLICK_FOR_CONTEXT_MENU',
+																										unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT } ] :
 										_isFromTTX		? [	{	text: 'IDS_TTX_WIDGET_SHIP_MOUSE_INSTRUCTION',
 																unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT }]
 														: []")
@@ -153,6 +154,9 @@
 											shipGroupKey == SC.Common.SHIP_FAVORITES_FILTER_TYPE.PURPLE	?	SC.Ui_styles.UNIFIED_STATUS.SHIP_GROUP_PURPLE :
 											shipGroupKey == SC.Common.SHIP_FAVORITES_FILTER_TYPE.BLUE	?	SC.Ui_styles.UNIFIED_STATUS.SHIP_GROUP_BLUE
 																										:	''")
+
+		(var shortShipStatsTagsComponent:dhComponent = "getPrimaryComponent(CC.shortShipStatsTags, _shipId)")
+		(var tagList:array = "shortShipStatsTagsComponent.tagsContent ?: []")
 	)
 	
 	(bindcall externalCall 'direct.action' "[_isCompare ? 'make_compareShipParams_list' : 'make_tooltipShipParams_list', {shipId: shipId}]" init=false watch=false (event "evStartShow"))
@@ -244,33 +248,13 @@
 				(bind enabled "isShipMasteryVisible")
 			)
 		)
-		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="isShipMasteryVisible"
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isShipMasteryVisible"
-				(controller $Instance renderer='TooltipSystemShipMasteryLevel'
-					(bind enabled "isShipMasteryVisible")
-					(args
-						_masteryRank = "masteryRank"
-					)
-				)
-			)
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isMasteryTaskStatusVisible"
-				(style (flow = "horizontal"))
-				(block
-					(style
-						(width = 21px)
-						(height = 21px)
-						(marginTop = "-XS")
-						(marginBottom = -7px)
-						(marginLeft = -1px)
-						(marginRight = 6px)
-						(backgroundSize = "contain")
-						(backgroundImage = 'swf:../service_kit/filters_svg/filters_svg.swf:ship_mastery_tasks_in_progress')
-					)
-				)
-				(tf
-					(class $TextDefaultNM)
-					(style (alpha = "TA"))
-					(text = 'IDS_SHIP_MASTERY_TASKS_IN_PROGRESS')
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemShipMasteryLevel'
+				(bind enabled "isShipMasteryVisible")
+				(args
+					_masteryRank = "masteryRank"
+					_masteryTier = "masteryTier"
 				)
 			)
 		)
@@ -301,11 +285,7 @@
 				(bind enabled "isResearchPriceVisible")
 				(args
 					_label = 'IDS_RESEARCH_COST'
-					_priceInfo = "isUpgradeableExclOrUlt	?	{	finalPrice: shipExplorePrice.info.finalPrice,
-																	basePrice: shipExplorePrice.info.basePrice,
-																	till: shipExplorePrice.info.till,
-																	currency: SC.Result_screen.FORMAT.FREE_XP }
-															:	shipExplorePrice.info"
+					_priceInfo = "shipExplorePrice.info"
 				)
 			)
 		)
@@ -533,15 +513,16 @@
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemHorizontalDivider'
-			(bind enabled "isNotEventGroup")
+				(bind enabled "tagList.length > 0")
 			)
 		)
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemShipTags'
-				(bind enabled "isNotEventGroup")
+				(bind enabled "tagList.length > 0")
 				(args
-					_shipId = "_shipId"
+					_shipInfo = "shipInfo"
+					_tagList = "tagList"
 				)
 			)
 		)
@@ -624,17 +605,14 @@
 	)
 )
 
-(def element TooltipSystemShipTags (_shipId:number)
+(def element TooltipSystemShipTags (_shipInfo:dhComponent, _tagList:array)
 	(scope
-		(var shortShipStatsTagsEntity:dhEntity = "getPrimaryEntity(CC.shortShipStatsTags, _shipId)")
-		(var tagList:array = "shortShipStatsTagsEntity.shortShipStatsTags.tagsContent ?: []")
+		(var isSupership:bool = "_shipInfo.level == SC.Ships.SHIP_LEVELS.SUPER_SHIP")
 
-		(var shipInfo:dhComponent = "getPrimaryEntity(CC.ship, _shipId).ship")
+		(var shipSubType:str = 	"_shipInfo.subtype" 	(event "_shipInfo.evUpdate"))
+		(var levelRome:str = 	"_shipInfo.levelRome" 	(event "_shipInfo.evUpdate"))
 
-		(var isSupership:bool = "shipInfo.level == SC.Ships.SHIP_LEVELS.SUPER_SHIP")
-		(var shipSubType:str = "shipInfo.subtype" (event "shipInfo.evUpdate"))
 		(var shipClass:str = "tr('IDS_SHIP_TAG_' + toUpper(shipSubType) + (isSupership ? '_LEGENDARY' : ''))")
-		(var levelRome:str = "shipInfo.levelRome" (event "shipInfo.evUpdate"))
 
 		(var tagHeader:str = "isSupership	? subst('IDS_SUBST_SHIP_TAG_HEADER_LEGENDARY', [], { _shipClass: shipClass })
 											: subst('IDS_SUBST_SHIP_TAG_HEADER', [], { _shipClass: shipClass, _shipLevel: levelRome })")
@@ -656,9 +634,9 @@
 		(block
 			(style (width = 100%) (vgap = 10px))
 			(controller $Repeat renderer='TooltipSystemShipTag'
-				(bind count "tagList.length")
+				(bind count "_tagList.length")
 				(args
-					_tag = "tagList[$index]"
+					_tag = "_tagList[$index]"
 				)
 			)
 		)

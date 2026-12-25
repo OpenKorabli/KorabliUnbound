@@ -1,3 +1,43 @@
+(def constant SHIP_DECAL_SLOT_COUNT 2)
+(def constant SHIP_SLOT_HEIGHT 124px)
+(def constant SHIP_SLOT_ICON_SIZE 31px)
+
+(def constant SHIP_DECAL_SLOT_IMAGE_ALPHA "{
+	SC.Ui_styles.BUTTON_STATE.UP:				0,
+	SC.Ui_styles.BUTTON_STATE.OVER:				0.5,
+	SC.Ui_styles.BUTTON_STATE.SELECTED:			1
+}")
+
+(def constant SHIP_DECAL_SLOT_ICON_ALPHA "{
+	SC.Ui_styles.BUTTON_STATE.UP:				1,
+	SC.Ui_styles.BUTTON_STATE.OVER:				1.4,
+	SC.Ui_styles.BUTTON_STATE.SELECTED:			1
+}")
+
+
+(def constant SHIP_DECAL_SLOT_ICON_POSITIONS "{
+	SC.Common.SHIP_TYPE.AIRCARRIER:	[
+										{ right: 144px, top: 68px},
+										{ left: 145px, top: 68px}
+									],
+	SC.Common.SHIP_TYPE.BATTLESHIP:	[
+										{ right: 144px, top: 68px},
+										{ left: 145px, top: 68px}
+									],
+	SC.Common.SHIP_TYPE.CRUISER:	[
+										{ right: 144px, top: 68px},
+										{ left: 145px, top: 68px}
+									],
+	SC.Common.SHIP_TYPE.DESTROYER:	[
+										{ right: 153px, top: 68px},
+										{ left: 154px, top: 68px}
+									],
+	SC.Common.SHIP_TYPE.SUBMARINE:	[
+										{ right: 155px, top: 65px},
+										{ right: 213px, top: 42px}
+									]
+}")
+
 (def element DecalDockMainInset ()
 	(scope
 		(macro PULL_SHIP_ID)
@@ -6,10 +46,12 @@
 		(struct peculiarityPref =					GET_PREF_BOOL(_option = "'ui.peculiarityEnabled'"))
 
 		(var installedCamouflageEntity:dhEntity =	"getSingleEntity(CC.installedCamouflage)")
-		(var isCamouflageAllowDecals:bool =			"installedCamouflageEntity ? installedCamouflageEntity.ownCamouflage.isDecalsEnabled : true")
+		(var ownCamouflage:dhComponent =			"installedCamouflageEntity.ownCamouflage")
+		
+		(var isCamouflageAllowDecals:bool =			"ownCamouflage ? ownCamouflage.isDecalsEnabled : true" (event "ownCamouflage.evUpdated"))
 
 		(var ownShipComponent:dhComponent =			"getPrimaryComponent(CC.ownShip, playerShipId)")
-		(var canEquipDecal:bool =					"ownShipComponent.canEquipDecal"	(event "ownShipComponent.evUpdateConfig"))
+		(var canEquipDecal:bool =					"ownShipComponent.canEquipDecal"	(event "ownShipComponent.evCanEquipDecalChanged"))
 
 		(var isDecalsAvailable:bool =				"isCamouflageAllowDecals && peculiarityPref.value && canEquipDecal")
 	)
@@ -40,12 +82,19 @@
 
 (def element DecalPage ()
 	(scope
+		(event evDecalSlotClicked)
+
 		(struct stageSize = STAGE_SIZE())
 
+		(struct currentDecalSlot = GET_PREF_NUMBER(_option="'ui.shipExterior.currentDecalSlotId'"))
+
 		(macro PULL_SHIP_ID)
+		(var subtype:str = "getPrimaryComponent(CC.ship, playerShipId).subtype")
 
 		(var allDecalsCollection:dhCollection = "getCollection(CC.exteriorDecal)")
-		(var hasNoDecals:bool =	"!toBool(allDecalsCollection.length)")
+		(var hasDecals:bool =	"toBool(allDecalsCollection.length)")
+		(var currentActiveSlotId:number = "currentDecalSlot.value")
+		(bind currentActiveSlotId "$event.slotDecalId" init=false watch=false (event "evDecalSlotClicked"))
 
 		(struct activeTip =		PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =	SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"	_validValues = "[ SC.Context_guiding_tip.TIP_TYPE.DECALS_FINAL_REPEAT ]"))
@@ -57,6 +106,8 @@
 			_maxValue =			-200px
 			_stageHeight =		"stageSize.height"
 		))
+
+		(var isScrollToGuidingActive:bool = "activeTip.tipId == SC.Context_guiding_tip.TIP_TYPE.DECALS_FINAL")
 	)
 
 	(name = 'DecalPage')
@@ -79,8 +130,8 @@
 		(block
 			(class $FullsizeAbsolute)
 			(style
-				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
 				(borderRadius = "XS")
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
 				(alpha = 0.2)
 			)
 		)
@@ -102,6 +153,35 @@
 	)
 
 	
+	(block
+		(style (width = 100%))
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(style
+				(marginLeft = "MS")
+				(marginBottom = "M")
+				(alpha = "TA")
+			)
+			(text = 'IDS_SHIP_DECAL_SLOT_INFO')
+		)
+
+		(block
+			(class $Fullsize)
+			(style
+				(width = 100%)
+				(height = "SHIP_SLOT_HEIGHT")
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.INNER_PANEL")
+			)
+
+			(element ShipDecalSlotsController
+				_shipSubtype = "subtype"
+				_currentActiveSlotId = "currentActiveSlotId"
+			)
+		)
+	)
+
+	
 	(scrollArea
 		(style
 			(width = 100%)
@@ -117,33 +197,38 @@
 			_hasHorizontalBorderOffset = "true"
 		)
 
+		(repeatController = 'decalGroupsController')
+
 		(content
 			(style
 				(width = 100%)
-				(paddingLeft = "MS")
-				(paddingRight = "MS")
-				(paddingBottom = "MS")
+				(padding = "MS")
 			)
 
 			
 			(block
+				(bind visible "hasDecals")
 				(style
 					(width = 100%)
 					(vgap = "MS")
 				)
 
-				(controller $Repeat renderer='DecalGroups'
-					(bind enabled "!hasNoDecals")
-					(bind items "SC.Common.EXTERIOR_DECAL_GROUPS.SORT_ORDER")
+				(controller $DynamicRepeat renderer='DecalGroupsRepeatItem' name='decalGroupsController'
+					(bind enabled "hasDecals")
+					(bind items "SC.Common.EXTERIOR_DECAL_TYPE.SORT_ORDER")
 					(args
-						_decalCollectionGroup = "$item"
+						_decalType = "$item"
 					)
+
+					(itemWidth = 100%)
+					(itemHeight = 20px)
+					(itemOffset = 400px)
 				)
 			)
 
 			
 			(block
-				(bind visible "hasNoDecals")
+				(bind visible "!hasDecals")
 				(style
 					(align = "middle")
 					(height = 280px)
@@ -151,7 +236,7 @@
 				)
 
 				(controller $Instance renderer='SimpleLockPlug'
-					(bind enabled "hasNoDecals")
+					(bind enabled "!hasDecals")
 					(args
 						_text = 'IDS_EXTERIOR_TYPE_DECAL_NOT_ENOUGH'
 						_size = "SIZE.SMALL"
@@ -160,7 +245,8 @@
 			)
 		)
 
-		(bindcall scrollToBegin animated=false on='addedToStage')
+		(bindcall scrollToBegin animated=false on='addedToStage' (bind enabled "!isScrollToGuidingActive"))
+		(bindcall scrollTo index="activeTip.targetId" on='addedToStage' (bind enabled "isScrollToGuidingActive"))
 	)
 
 	(controller $Instance renderer='GuidingTipHub'
@@ -178,22 +264,11 @@
 	)
 )
 
-(def element DecalGroups (_decalCollectionGroup:str)
-	(scope
-		(var decalCollection:dhCollection = "getCollectionByPath(CC.exteriorDecal, 'byGroup.' + _decalCollectionGroup)")
-		(var decaleGroupName:str = "'DECALS_' + toUpper(_decalCollectionGroup)")
-		(var subGroupSortOrder:array = "SC.Common[decaleGroupName].SORT_ORDER")
-
-		(var isUniqueCollection:bool = "_decalCollectionGroup == SC.Common.EXTERIOR_DECAL_GROUPS.UNIQUE")
-	)
-
-	(bind name "'DecalGroup_' + _decalCollectionGroup")
-
+(def element DecalGroupsRepeatItem (_decalType:str)
 	(style (width = 100%))
 
 	
 	(tf
-		(bind visible "decalCollection && decalCollection.length > 0")
 		(class $TextDefaultBold18NM)
 		(style
 			(width = 100%)
@@ -201,46 +276,104 @@
 			(alpha = "TA")
 		)
 
-		(bind text "'IDS_SHIP_DECAL_GROUP_' + _decalCollectionGroup")
+		(bind text "'IDS_SHIP_DECAL_' + _decalType + '_HEADER'")
 	)
 
+	
 	(block
 		(style
 			(width = 100%)
 			(vgap = "MS")
 		)
 
-		(controller $Repeat renderer='DecalSubGroup'
-			(bind enabled "decalCollection && decalCollection.length > 0")
-			(bind count "subGroupSortOrder.length")
+		(controller $Repeat renderer='DecalGroup'
+			(bind items "_decalType == SC.Common.EXTERIOR_DECAL_TYPE.VANITY ? SC.Common.VANITY_EXTERIOR_DECAL_GROUPS.SORT_ORDER : SC.Common.EXTERIOR_DECAL_GROUPS.SORT_ORDER")
 			(args
-				_groupName = "_decalCollectionGroup"
-				_subGroupName = "isUniqueCollection ? '' : subGroupSortOrder[$index]"
+				_decalCollectionGroup = "$item"
+				_decalType = "_decalType"
 			)
 		)
 	)
 )
 
-(def element DecalSubGroup (_groupName:str, _subGroupName:str)
+(def element DecalGroup (_decalCollectionGroup:str, _decalType:str)
 	(scope
-		(var collectionPath:str = "_subGroupName ? 'byGroup.' + _groupName + '.bySubGroup.' + _subGroupName : 'byGroup.' + _groupName")
+		(var decalCollection:dhCollection = "getCollectionByPath(CC.exteriorDecal, 'byType.' + _decalType + '.byGroup.' + _decalCollectionGroup)")
+		(var isVanityDecals:bool = "_decalType == SC.Common.EXTERIOR_DECAL_TYPE.VANITY")
+		(var decalGroupName:str = "isVanityDecals ? 'VANITY_DECALS_FOR_' + toUpper(_decalCollectionGroup) : 'DECALS_' + toUpper(_decalCollectionGroup)")
+		(var subGroupSortOrder:array = "SC.Common[decalGroupName].SORT_ORDER")
+
+		(var isUniqueCollection:bool = "_decalCollectionGroup == SC.Common.EXTERIOR_DECAL_GROUPS.UNIQUE")
+	)
+
+	(bind name "'DecalGroup_' + _decalCollectionGroup")
+
+	(macro DEFAULT_CACHED_SHOW_ANIMATION 1)
+
+	(style
+		(width = 100%)
+		(vgap = "MS")
+	)
+
+	(controller $Repeat renderer='DecalSubGroup'
+		(bind enabled "decalCollection && decalCollection.length > 0")
+		(bind count "subGroupSortOrder.length")
+		(args
+			_groupName = "_decalCollectionGroup"
+			_subGroupName = "isUniqueCollection ? '' : subGroupSortOrder[$index]"
+			_decalType = "_decalType"
+		)
+	)
+)
+
+(def element DecalSubGroup (_groupName:str, _subGroupName:str, _decalType:str)
+	(scope
+		(macro PULL_SHIP_ID)
+
+		(var collectionPath:str = "'byType.' + _decalType + '.byGroup.' + _groupName + (_subGroupName ? '.bySubGroup.' + _subGroupName : '')")
 		(var decalsSubGroupCollection:dhCollection = "getCollectionByPath(CC.exteriorDecal, collectionPath)")
-		(var decalsSubGroupCollectionLength:number = "decalsSubGroupCollection.length")
-		(struct decalPrice = PULL_PRICE(_entityId = "decalsSubGroupCollection.getEntityAtIndex(0).exteriorDecal.id" _actionId = "SC.Common.PRICE_ACTION.BUY"))
+
+		(var ownShipComponent:dhComponent =	"getPrimaryComponent(CC.ownShip, playerShipId)")
+		(var isShipInBalancer:bool =		"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.BALANCER"				(event "ownShipComponent.evUpdateLock"))
+		(var isShipReadyForBattle:bool =	"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY"	(event "ownShipComponent.evUpdateLock"))
+		(var decalPreviewId:number =		"ownShipComponent.decalPreviewedId"										(event "ownShipComponent.evPreviewDecalIdChanged"))
+		(var isActionsAvailable:bool =		"!isShipInBalancer && !isShipReadyForBattle")
+
+		(var firstDecalComponent:dhComponent = "decalsSubGroupCollection.firstEntity.exteriorDecal")
+		(struct decalPrice = PULL_PRICE(_entityId = "firstDecalComponent.id" _actionId = "SC.Common.PRICE_ACTION.BUY"))
+		(var isPriceVisible:bool = "decalPrice.info.finalPrice > 0 && firstDecalComponent.canBuy")
 	)
 
 	(bind name "'DecalSubGroup_' + _subGroupName")
 
 	(style (width = 100%))
 
-	(block
-		(bind visible "decalPrice.info.finalPrice > 0")
-		(style (paddingBottom = "SXS"))
-		(controller $Instance renderer = 'PriceTag'
-			(bind enabled "decalPrice.info.finalPrice > 0")
-			(args
-				_priceInfo = "decalPrice.info"
-				_showDiscountTag = true
+	
+	(hblock
+		(style
+			(width = 100%)
+			(align = "bottom")
+		)
+
+		(tf
+			(class $TextDefaultNM)
+			(style
+				(marginBottom = "SXS")
+				(marginRight = "S")
+				(alpha = "TA")
+			)
+			(bind text "'IDS_SHIP_DECAL_GROUP_' + _groupName")
+		)
+
+		(block
+			(bind visible "isPriceVisible")
+			(style (paddingBottom = "SXS"))
+			(controller $Instance renderer = 'PriceTag'
+				(bind enabled "isPriceVisible")
+				(args
+					_priceInfo = "decalPrice.info"
+					_showDiscountTag = true
+				)
 			)
 		)
 	)
@@ -255,10 +388,12 @@
 		(controller $DynamicRepeat renderer='DecalItem'
 			(bind items "decalsSubGroupCollection")
 			(args
-				_decalGroupType =	"_groupName"
-				_subGroupName =		"_subGroupName"
-				_decalEntity =		"$item"
-				_groupLength =		"decalsSubGroupCollectionLength"
+				_decalGroupType =		"_groupName"
+				_subGroupName =			"_subGroupName"
+				_decalEntity =			"$item"
+				_groupLength =			"decalsSubGroupCollection.length"
+				_isActionsAvailable =	"isActionsAvailable"
+				_decalPreviewId =		"decalPreviewId"
 			)
 
 			(itemWidth = "SHIP_EXTERIOR_ITEM_SIZE")
@@ -303,5 +438,233 @@
 				_hasAssistant =		true
 			)
 		)
+	)
+)
+
+(def element ShipDecalSlotsController (_shipSubtype:str, _currentActiveSlotId:number)
+	(scope
+		(event evSlotStateChanged)
+
+		(var changedSlotIndex:number = 0)
+		(bind changedSlotIndex "$event.changedSlotIndex" init=false watch=false (event "evSlotStateChanged"))
+
+		(var isRollOver:bool = false)
+		(bind isRollOver "$event.isRollOver" init=false watch=false (event "evSlotStateChanged"))
+
+		(var slotsBackgroundImagePath:str = "'url:../service_kit/ship_decal_slots/icon_slot_' + toLower(_shipSubtype) + '_background.png'")
+		(var slotsCount:number = "SHIP_DECAL_SLOT_ICON_POSITIONS[_shipSubtype].length")
+
+		(var slotComponent:dhComponent = "getSingleComponent(CC.exteriorDecalSlots)")
+		(var slotsFilledArray:array = "slotComponent.filledSlots" (event "slotComponent.evFilledSlotsChanged"))
+
+		(var isSubtypeSubmarine:bool = "_shipSubtype == SC.Common.SHIP_TYPE.SUBMARINE")
+
+	)
+
+	(class $Fullsize)
+
+	
+	(block
+		(class $Fullsize)
+		(style
+			(backgroundSize = "cover")
+			(bind backgroundImage "slotsBackgroundImagePath")
+		)
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style (flow = "reverse_horizontal"))
+		(controller $Repeat renderer='ShipSlotLayer'
+			(bind enabled "!isSubtypeSubmarine")
+			(bind count "slotsCount")
+			(args
+				_shipSubtype = "_shipSubtype"
+				_currentActiveSlotId = "_currentActiveSlotId"
+			)
+		)
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(controller $Repeat renderer='ShipSlotSubmarineLayer'
+			(bind enabled "isSubtypeSubmarine")
+			(bind count "slotsCount")
+			(args
+				_currentActiveSlotId = "_currentActiveSlotId"
+			)
+		)
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(controller $Repeat renderer='ShipSlotIcon'
+			(bind count "slotsCount")
+			(args
+				_iconPosition = "SHIP_DECAL_SLOT_ICON_POSITIONS[_shipSubtype][$index]"
+				_isFilled = "slotsFilledArray != null && slotsFilledArray[$index] != null && slotsFilledArray[$index] != 0"
+				_isSelected = "_currentActiveSlotId == $index"
+				_isRollOver = "changedSlotIndex == $index && isRollOver"
+			)
+		)
+	)
+)
+
+
+(def element ShipSlotSubmarineLayer (_currentActiveSlotId:number)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var slotIndex:number = "$index")
+		(var isSlotSelected:bool = "_currentActiveSlotId == slotIndex")
+		(var slotStateStr:str= "isSlotSelected ? '_selected' : '_over'")
+		(var slotImageUrl:str = "'url:../service_kit/ship_decal_slots/icon_slot_submarine_' + slotIndex + slotStateStr + '.png'")
+		(var slotState:number = "	isSlotSelected			? SC.Ui_styles.BUTTON_STATE.SELECTED:
+									mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+															: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var tooltipText:str = "	isSlotSelected					? 'IDS_MOUSE_INSTRUCTION_INFO_ACTIVE_SLOT_SUB_' + slotIndex
+																	: 'IDS_MOUSE_INSTRUCTION_SET_ACTIVE_SLOT_SUB_' + slotIndex")
+		(var unifiedStatus:str = "	isSlotSelected	? SC.Ui_styles.UNIFIED_STATUS.DEFAULT : SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT")
+	)
+
+	(dispatch evSlotStateChanged args="{ changedSlotIndex: slotIndex, isRollOver: mouseHandler.rollOver }" dir="EventDirection.UP" init=false watch=false (bind trigger "mouseHandler.rollOver"))
+
+	(style
+		(position = "absolute")
+		(width = 100%)
+		(backgroundSize = "cover")
+		
+		(bind height "slotIndex == 0 ? 62px : 67px")
+		(bind top "slotIndex == 0 ? 65px : 'auto'")
+		(bind alpha "SHIP_DECAL_SLOT_IMAGE_ALPHA[slotState]")
+		(bind backgroundImage "slotImageUrl")
+	)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_SOUND_HANDLER
+		_mouseHandler = "mouseHandler"
+		_soundSet = "'button_secondary'"
+	)
+
+	(macro STRUCT_CLICK_HANDLER
+		_mouseHandler = "mouseHandler"
+		_methods = "[{	type: 'inputMapping.onAction',
+						name: SC.Ui_methods.EXTERIOR_DECALS.SELECT_ACTIVE_SLOT,
+						args: { slotIndex: slotIndex } },
+					{	type: 'direct.action',
+						name: 'option.set',
+						args: { preferenceId: 'ui.shipExterior.currentDecalSlotId', newValue: slotIndex } }]"
+	)
+
+	(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+		_trigger = "slotState"
+		_alpha	 = "SHIP_DECAL_SLOT_IMAGE_ALPHA[slotState]"
+	)
+
+	(controller $Tooltip
+		(renderer = 'SimpleStatusTooltip')
+		(args
+			_text = "tooltipText"
+			_unifiedStatus = "unifiedStatus"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element ShipSlotLayer (_shipSubtype:str, _currentActiveSlotId:number)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var slotIndex:number = "$index")
+		(var isSlotSelected:bool = "_currentActiveSlotId == slotIndex")
+		(var slotStateStr:str= "isSlotSelected ? '_selected' : '_over'")
+		(var slotImageUrl:str = "'url:../service_kit/ship_decal_slots/icon_slot_' + toLower(_shipSubtype) + '_' +  slotIndex + slotStateStr + '.png'")
+		(var slotState:number = "	isSlotSelected			? SC.Ui_styles.BUTTON_STATE.SELECTED:
+									mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+															: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var tooltipText:str = "	isSlotSelected					? 'IDS_MOUSE_INSTRUCTION_INFO_ACTIVE_SLOT_' + slotIndex
+																	: 'IDS_MOUSE_INSTRUCTION_SET_ACTIVE_SLOT_' + slotIndex")
+		(var unifiedStatus:str = "	isSlotSelected	? SC.Ui_styles.UNIFIED_STATUS.DEFAULT : SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT")
+	)
+
+	(dispatch evSlotStateChanged args="{ changedSlotIndex: slotIndex, isRollOver: mouseHandler.rollOver }" dir="EventDirection.UP" init=false watch=false (bind trigger "mouseHandler.rollOver"))
+
+	(style
+		(width = "EXTERIOR_CONTENT_WIDTH / 2")
+		(height = 100%)
+		(backgroundSize = "cover")
+		(bind alpha "SHIP_DECAL_SLOT_IMAGE_ALPHA[slotState]")
+		(bind backgroundImage "slotImageUrl")
+	)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_SOUND_HANDLER
+		_mouseHandler = "mouseHandler"
+		_soundSet = "'button_secondary'"
+	)
+
+	(macro STRUCT_CLICK_HANDLER
+		_mouseHandler = "mouseHandler"
+		_methods = "[{	type: 'inputMapping.onAction',
+						name: SC.Ui_methods.EXTERIOR_DECALS.SELECT_ACTIVE_SLOT,
+						args: { slotIndex: slotIndex } },
+					{	type: 'direct.action',
+						name: 'option.set',
+						args: { preferenceId: 'ui.shipExterior.currentDecalSlotId', newValue: slotIndex } }]"
+	)
+
+	(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+		_trigger = "slotState"
+		_alpha	 = "SHIP_DECAL_SLOT_IMAGE_ALPHA[slotState]"
+	)
+
+	(controller $Tooltip
+		(renderer = 'SimpleStatusTooltip')
+		(args
+			_text = "tooltipText"
+			_unifiedStatus = "unifiedStatus"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element ShipSlotIcon (_iconPosition:dict, _isFilled:bool, _isSelected:bool, _isRollOver:bool)
+	(scope
+		(var slotState:number= "	_isSelected		? SC.Ui_styles.BUTTON_STATE.SELECTED :
+									_isRollOver		? SC.Ui_styles.BUTTON_STATE.OVER
+													: SC.Ui_styles.BUTTON_STATE.UP")
+		(var slotIconStateStr:str= "_isSelected ? '_selected' : ''")
+		(var slotIconTypeStr:str= "_isFilled ? 'occupied' : 'empty'")
+		(var slotIconUrl:str = "'url:../service_kit/ship_decal_slots/slot_icon/' + slotIconTypeStr + slotIconStateStr + '.png'")
+	)
+
+	(class $FullsizeAbsolute)
+	(style
+		(hitTest = false)
+		(position = "absolute")
+		(width = "SHIP_SLOT_ICON_SIZE")
+		(height = "SHIP_SLOT_ICON_SIZE")
+		(alpha = "SHIP_DECAL_SLOT_ICON_ALPHA[slotState]")
+		(bind left "_iconPosition.left ?: 'auto'")
+		(bind right "_iconPosition.right ?: 'auto'")
+		(bind top "_iconPosition.top ?: 'auto'")
+		(bind bottom "_iconPosition.bottom ?: 'auto'")
+		(bind backgroundImage "slotIconUrl")
+	)
+
+	(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+	_trigger = "slotState"
+	_alpha	 = "SHIP_DECAL_SLOT_ICON_ALPHA[slotState]"
 	)
 )

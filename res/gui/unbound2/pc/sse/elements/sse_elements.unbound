@@ -1,14 +1,14 @@
 (def constant SSE_STATUS_MAP	{
+	SC.Sse.SSE_STATUSES.DONE: 'SseStatusDone',
+	SC.Sse.SSE_STATUSES.FAILED: 'SseStatusFailed',
+	SC.Sse.SSE_STATUSES.REWARDS_RECEIVED: 'SseStatusRewardsReceived',
 	SC.Sse.SSE_STATUSES.LOCKED_BY_PREVIOUS_SSE: 'SseStatusLockedByPrevious',
 	SC.Sse.SSE_STATUSES.LOCKED_BY_TIME: 'SseStatusLockedByTime',
 	SC.Sse.SSE_STATUSES.LOCKED_BECAUSE_NOT_PRIME_TIME: 'SseStatusLockedByTime',
-	SC.Sse.SSE_STATUSES.ACTIVE: 'SseStatusActive',
-	SC.Sse.SSE_STATUSES.FAILED: 'SseStatusFailed',
-	SC.Sse.SSE_STATUSES.DONE: 'SseStatusDone',
 	SC.Sse.SSE_STATUSES.REFRESH_BY_TIME_AVAILABLE: 'SseStatusRefreshByTime',
 	SC.Sse.SSE_STATUSES.REFRESH_AVAILABLE: 'SseStatusRefreshByQty',
 	SC.Sse.SSE_STATUSES.RESULTS_COUNTING: 'SseStatusResultsCounting',
-	SC.Sse.SSE_STATUSES.REWARDS_RECEIVED: 'SseStatusRewardsReceived'
+	SC.Sse.SSE_STATUSES.ACTIVE: 'SseStatusActive',
 })
 
 (def constant SSE_NAVIGATION_WIDTH 204)
@@ -74,7 +74,25 @@
 	TASK: 'task'
 }")
 
+(def constant SSE_DESCRIPTION_ELEMENT_RENDERER "{
+	SC.Common.DESCRIPTION_ITEM_TYPE.LOOTBOX: 'SseDescriptionItemLootbox',
+	SC.Common.DESCRIPTION_ITEM_TYPE.SHIP: 'SseDescriptionItemShip',
+	SC.Common.DESCRIPTION_ITEM_TYPE.CREW: 'SseDescriptionItemCrew',
+	SC.Common.DESCRIPTION_ITEM_TYPE.CURRENCY: 'SseDescriptionItemCurrency',
+	SC.Common.DESCRIPTION_ITEM_TYPE.NONE: ''
+}")
+
 (def constant SSE_CARD_THIRD_LEVEL_SCROLL_ANIMATED_DISTANCE 280px)
+
+
+(def css $SseDescriptionMotivatorText ()
+	(width = 100%)
+	(maxHeight = 24px)
+	(elideMode = true)
+	(multiline = true)
+	(wordWrap = true)
+)
+
 
 (def element SseCommonChild (_isEmptyCategory:bool, _itemsByCategory:dhCollection, _parentLength:number, _entityDetailedId:number, _isEpic:bool, _epicTasks:dhCollection, _isChain:bool, _chainTasks:dhCollection, _activeTaskIndex:number)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
@@ -412,7 +430,7 @@
 
 		(var tooltipDate:str = "formatTime(sseStopTimeStamp, 'dd.MM.yyyy hh:mm', '', true)")
 		
-		(var isTimeHidden:bool = "timeLeft <= 0 && isPostBattle")
+		(var isTimeHidden:bool = "timeLeft <= 0 && (isPostBattle || _isCardSimple)")
 		(var statusText:str = "	isTimeHidden	? 'IDS_SSE_STATUS_FAILED' :
 								isDailyFormat	? subst('IDS_SUBST_SSE_TIME_LEFT_LAST_DAY', [], { timeLeft: formattedLastDayLeft })
 												: subst('IDS_SUBST_PL_SSE_TIME_LEFT_DAYS', [], { timeLeft: daysCount }, daysCount)")
@@ -579,14 +597,14 @@
 )
 
 
-(def element SseCategoryStatus ()
+(def element SseCategoryStatus (_externalStatusTextTimeLeft:str = '', _externalUnifiedStatus:str = '')
 	(scope
 		(var routeEntity:dhEntity = "getPrimaryEntity(CC.route, SC.Ui_windows.ROUTE.SSE)")
 		(var activeChild:str= "routeEntity.route.activeChild" (event "routeEntity.route.evActiveChildChanged"))
 
 		(var shipAcesSeasonEntity:dhEntity = "getSingleEntity(CC.shipAcesSeason)")
 		(var finishSeasonTime:number = "shipAcesSeasonEntity.shipAcesSeason.finishTime ?: 0" (event "shipAcesSeasonEntity.shipAcesSeason.evChanged"))
-		
+
 		(macro SERVER_TIME_SCOPE)
 		(macro COUNTDOWN_SCOPE "'formattedSeasonCountDown'" "finishSeasonTime" "'HIGHEST,WITH_DAYS'")
 
@@ -594,7 +612,7 @@
 		(var daysUntilShipAcesSeasonFinish:number = "floor(timeLeftSeason / DAY_IN_SEC)") 
 
 		(var sseWindowStateEntity:dhEntity = "getSingleEntity(CC.sseWindowState)")
-		(var selectedCategoryId:str = "sseWindowStateEntity.sseWindowState.selectedTag" (event "sseWindowStateEntity.sseWindowState.evChanged"))
+		(var selectedCategoryId:str = "sseWindowStateEntity.sseWindowState.selectedTag" (event "sseWindowStateEntity.sseWindowState.evSelectedTagChanged"))
 
 		(var battlePassEntity:dhComponent = "getSingleComponent(CC.battlePass)")
 		(var finishTime:number = "battlePassEntity.finishTime ?: 0" (event "battlePassEntity.evChanged"))
@@ -605,7 +623,7 @@
 		(var sseCategoryId:str = "selectedSseTagEntity.sseTag.id" (event "selectedSseTagEntity.sseTag.evChanged"))
 		(var sseCategoryStopTimestamp:number = "selectedSseTagEntity.sseTag.stop ?: 0" (event "selectedSseTagEntity.sseTag.evChanged"))
 		(var isEndless:bool = "selectedSseTagEntity.sseTag.isEndless" (event "selectedSseTagEntity.sseTag.evChanged"))
-		
+
 		(var weekly:bool = "selectedSseTagEntity.sseRefresh.weekly" (event "selectedSseTagEntity.sseRefresh.evChanged"))
 		(var refreshTime:number = "selectedSseTagEntity.sseRefresh.refreshTime ?: 0" (event "selectedSseTagEntity.sseRefresh.evChanged"))
 
@@ -621,13 +639,15 @@
 
 		(macro COUNTDOWN_SCOPE "'refreshTimeStamp'" "refreshTime" "'HIGHEST'")
 
-		(var unifiedStatus:str = "	isSseShipAcesCategory && !daysUntilShipAcesSeasonFinish ||
-									(isBattlePassCategory ? isLastBattlePassDay : isLastSseDay) ? SC.Ui_styles.UNIFIED_STATUS.DATE_ATTENTION :
-									isBattlePassCategory || !weekly								? SC.Ui_styles.UNIFIED_STATUS.DATE
-																								: SC.Ui_styles.UNIFIED_STATUS.UPDATE"
+		(var unifiedStatus:str = "	_externalUnifiedStatus											? _externalUnifiedStatus :
+									isSseShipAcesCategory && !daysUntilShipAcesSeasonFinish ||
+									(isBattlePassCategory ? isLastBattlePassDay : isLastSseDay)		? SC.Ui_styles.UNIFIED_STATUS.DATE_ATTENTION :
+									isBattlePassCategory || !weekly									? SC.Ui_styles.UNIFIED_STATUS.DATE
+																									: SC.Ui_styles.UNIFIED_STATUS.UPDATE"
 		)
 
-		(var statusTextTimeLeft:str = "	isSseShipAcesCategory					? subst('IDS_SUBST_SHIP_ACES_TIME_STATUS_FINISHING_SEASON',	[], { timeLeft: formattedSeasonCountDown }) :
+		(var statusTextTimeLeft:str = "	_externalStatusTextTimeLeft				? _externalStatusTextTimeLeft :
+										isSseShipAcesCategory					? subst('IDS_SUBST_SHIP_ACES_TIME_STATUS_FINISHING_SEASON',	[], { timeLeft: formattedSeasonCountDown }) :
 										isBattlePassCategory					? subst('IDS_SUBST_BATTLEPASS_STATUS_TIME',					[], { timeLeft: formattedFinishTime }) :
 										weekly									? subst('IDS_SUBST_SSE_CATEGORY_DAILY_RESET_IN',			[], { timeLeft: refreshTimeStamp }) :
 										isEndless || isSseOpenEndedCategory		? 'IDS_SUBST_SSE_CATEGORY_TIME_UNTIL_EVENT_END' :
@@ -636,33 +656,42 @@
 	)
 
 	(element StatusLine
-		_text = "statusTextTimeLeft"
-		_unifiedStatus = "unifiedStatus"
+		_text =				"statusTextTimeLeft"
+		_unifiedStatus =	"unifiedStatus"
 	)
 )
 
-(def element NewbieQuestsCategoryStatus ()
+(def element NewbieQuestsCategoryStatus (_configID:str, _isForTask:bool = false, _isAutoWidth:bool = true)
 	(scope
-		(var newbieQuestsExpireTimerEntity:dhEntity = "getSingleEntity(CC.newbieQuestsExpireTimer)")
-		(var newbieQuestsExpireTimer:number = "newbieQuestsExpireTimerEntity.newbieQuestsExpireTimer.expire ?: 0")
-		(macro SERVER_TIME_SCOPE)
-		(var timeLeft:number = "newbieQuestsExpireTimer - serverTime")
+		(var newbieQuestsConfig:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, _configID)")
+		(var newbieQuestsExpireTimer:number = "newbieQuestsConfig.expire ?: 0" (event "newbieQuestsConfig.evChanged"))
+		(struct serverTime = SERVER_TIME())
+		(var timeLeft:number = "newbieQuestsExpireTimer - serverTime.value")
 
-		(macro COUNTDOWN_SCOPE "'NQFormattedLastDayLeft'" "newbieQuestsExpireTimer" "'HH:mm:ss'")
+		(struct NQFormattedLastDayLeft = COUNTDOWN(_time = "newbieQuestsExpireTimer" _serverTime = "serverTime.value" _format = "'HH:mm:ss'"))
 
 		(var daysUntilNQFinish:number = "floor(timeLeft / DAY_IN_SEC)")
 
-		(var statusTextTimeLeft:str = "daysUntilNQFinish	? 'IDS_SUBST_PL_NEWBIE_QUESTS_TIME_LEFT_DAYS'
-															: 'IDS_SUBST_NEWBIE_QUESTS_TIME_LEFT_LAST_DAY'")
-		(var actualTimeLeft:str = "daysUntilNQFinish ? toString(daysUntilNQFinish) : NQFormattedLastDayLeft")
+		(var statusTextTimeLeft:str = "_isForTask 	? daysUntilNQFinish	? 'IDS_SUBST_PL_SSE_TIME_LEFT_DAYS'
+																		: 'IDS_SUBST_SSE_TIME_LEFT_LAST_DAY'
+													: daysUntilNQFinish ? 'IDS_SUBST_PL_NEWBIE_QUESTS_TIME_LEFT_DAYS'
+																		: 'IDS_SUBST_NEWBIE_QUESTS_TIME_LEFT_LAST_DAY'")
+		(var actualTimeLeft:str = "daysUntilNQFinish ? toString(daysUntilNQFinish) : NQFormattedLastDayLeft.value")
 
 		(var statusText:str = "	newbieQuestsExpireTimer		? subst( statusTextTimeLeft, [], { timeLeft: actualTimeLeft }, daysUntilNQFinish)
 															: 'IDS_SUBST_NEWBIE_QUESTS_AVAILABLE_NOT_FINISHED'")
 	)
+	
+	(bind visible "daysUntilNQFinish != -1")
+	(style (bind width "_isAutoWidth ? auto : 100%"))
 
-	(element StatusLine
-		_text = "statusText"
-		_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.DATE"
+	(controller $Instance renderer='StatusLine'
+		(bind enabled "daysUntilNQFinish != -1")
+		(args
+			_text = "statusText"
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.DATE"
+			_width = "_isAutoWidth ? auto : 100%"
+		)
 	)
 )
 
@@ -681,7 +710,7 @@
 (def element SseConditions (_conditionId:number)
 	(scope
 		(var sseConditionEntity:dhEntity = "getEntity(_conditionId)")
-		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory" (event "sseConditionEntity.sseConditions.evUpdate"))
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
 		(var isAggregator:bool = "conditionCategory == SC.Sse.SSE_CONDITION_CATEGORY.COMPLETE_TASK")
 	)
 	(bind visible "!isAggregator")
@@ -859,7 +888,7 @@
 		(var isNewbieQuest:bool = "toBool(_nqEntityId)")
 
 		(var backgroundPathSuffix:str = "(_isBig ? '_32' : '_24') + (_isPinned ? '_pinned' : '') + '.png'")
-		(var backgroundPath:str = "isNewbieQuest	? 'url:../sse/type_icons/nq_type_' + nqType.iconType + backgroundPathSuffix
+		(var backgroundPath:str = "isNewbieQuest	? 'url:../sse/type_icons/' + (nqType.isDefaultType ? 'nq_type_' : 'sse_type_') + nqType.iconType + backgroundPathSuffix
 													: 'url:../sse/type_icons/sse_type_' + sseType.type + backgroundPathSuffix")
 	)
 
@@ -937,7 +966,7 @@
 		(bind isCurrentPin "_isPinned" init=false (bind enabled "!_isPinned"))
 
 		(var size:number = "_isBig ? 32px : 24px")
-		(var backgroundPath:str = "isNewbieQuest	? 'url:../sse/type_icons/nq_type_' + nqInfo.iconType + (_isBig ? '_32' : '_24') + (isCurrentPin ? '_pinned' : '') + '.png'
+		(var backgroundPath:str = "isNewbieQuest	? 'url:../sse/type_icons/' + (nqInfo.isDefaultType ? 'nq_type_' : 'sse_type_') + nqInfo.iconType + (_isBig ? '_32' : '_24') + (isCurrentPin ? '_pinned' : '') + '.png'
 													: 'url:../sse/type_icons/sse_type_' + sseInfo.type + '_32' + (isCurrentPin ? '_pinned' : '') + '.png'")
 	)
 	(style (backgroundColor = "NO_COLOR"))
@@ -959,7 +988,9 @@
 		(renderer = 'NewbieQuestTypeIconTooltip')
 		(args
 			_type = "nqInfo.iconType"
+			_isDefault = "nqInfo.isDefaultType"
 			_isPinned = "_isPinned"
+			_hasMouseInstruction = "!nqInfo.isDone"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
@@ -1068,8 +1099,10 @@
 									_isThirdLevel:bool,
 									_isDetails:bool,
 									_isShipMasteryTask:bool = false,
+									_isBetting:bool = false,
 									_textClass:str = '',
-									_isPostBattle:bool = false)
+									_isPostBattle:bool = false,
+									_isInBattle:bool = false)
 	(scope
 		(var sseEntity:dhEntity = "getEntity(_sseEntityId)")
 		(var sseOpenEndedComponent:dhComponent =		"sseEntity.sseOpenEnded")
@@ -1079,6 +1112,10 @@
 		(var sseCoreComponent:dhComponent =				"sseEntity.sseCore")
 		(var progressComponent:dhComponent =			"sseEntity.progress")
 		(var sseCorePersistentComponent:dhComponent =	"sseEntity.sseCorePersistent")
+
+		(var sseCoreTag:str =				"sseCoreComponent.tag ?: ''"				(event "sseCoreComponent.evChanged"))
+		(var sseCorePersistentTag:str =		"sseCorePersistentComponent.tag ?: ''")
+		(var isAlbumEventMainTask:bool =	"(sseCoreTag == ALBUM_EVENT_MAIN_SSE_TAG) || (sseCorePersistentTag == ALBUM_EVENT_MAIN_SSE_TAG)")
 
 		(struct sseTaskStatusFlags = SSE_TASKS_STATUS_FLAGS (	_sseOpenEnded =			"sseOpenEndedComponent"
 																_sseCorePersistent =	"sseCorePersistentComponent"
@@ -1108,10 +1145,11 @@
 
 		(var maxTasks:number = "isEpic	? (sseEpicComponent.tasksToComplete ?: 0)
 										: progressMax")
-		(var sseTaskDescriptionBase:str = "!_isHeader			?	isEpic			? 'IDS_SSE_COMPLETE_TASKS_IN_EPIC' :
-																	isChain			? 'IDS_SSE_COMPLETE_TASKS_IN_CHAIN' :
-																	isSseOpenEnded	? 'IDS_SSE_CONDITION_CATEGORY_DESCRIPTION_' + taskCategory + '_FULL'
-																					: taskDescriptionData.ids :
+		(var sseTaskDescriptionBase:str = "!_isHeader			?	isEpic					? 'IDS_SSE_COMPLETE_TASKS_IN_EPIC' :
+																	isChain					? 'IDS_SSE_COMPLETE_TASKS_IN_CHAIN' :
+																	isSseOpenEnded			? 'IDS_SSE_CONDITION_CATEGORY_DESCRIPTION_' + taskCategory + '_FULL' :
+																	isAlbumEventMainTask	? 'IDS_ALBUM_EVENT_RARE_BEAST_MAIN_QUEST_DESCRIPTION'
+																							: taskDescriptionData.ids :
 											_isThirdLevel		?	isOrTask	? 'IDS_SSE_COMPLETE_ANY_TASK'
 																				: taskDescriptionData.ids :
 											sseName.length		? sseName :
@@ -1134,8 +1172,12 @@
 																																: subst('IDS_EARN_ANY_BATTLE_ACHIEVEMENT_PLURAL', [], { _amount: countableIdsMaxProgress }, countableIdsMaxProgress)
 																								: (_indexNumber > 0 ? _indexNumber + '. ' : '' ) + tr(sseTaskDescriptionBase)
 																: ''") 
-	)
 
+		(var sseDescriptionItems:array = "taskDescriptionData.items ?: []")
+		(var descriptionItemType:number = "sseDescriptionItems[0].type ?: SC.Common.DESCRIPTION_ITEM_TYPE.NONE")  
+		(var isMultipleCondition:bool = "sseDescriptionItems.length > 1")
+		(var isSingleDescriptionItemVisible:bool = "(_isThirdLevel || !_isHeader) && !isMultipleCondition && SSE_DESCRIPTION_ELEMENT_RENDERER[descriptionItemType]")
+	)
 
 	(style (width = 100%))
 
@@ -1143,8 +1185,11 @@
 		(style (width = 100%))
 		(bind visible "!isCustomAchievementTaskDescription")
 
-		(tf
+		(tfex
+			
+			(class $FontDropShadowFilter)
 			(bind class "	_textClass	?	_textClass :
+							_isInBattle ?	'$TextDefaultBold18NM' :
 							_isHeader	?	_isDetails					? '$TextDefaultBold22NM' :
 											_isPostBattle				? '$TextDefaultNM' :
 											_isThirdLevel && !isOrTask	? '$TextDefault18NM'
@@ -1153,11 +1198,47 @@
 			(style
 				(width = 100%)
 				(bind textColor "SC.Ui_styles.SERVICE_COLORS.WHITE")
-				(bind alpha "_isHeader ? TA : TC")
+				(bind alpha "_isHeader || _isBetting ? TA : TC")
 			)
 
-			(bind text "sseTaskDescription")
+			(bind text "sseTaskDescription + (isMultipleCondition && !_isHeader ? tr('IDS_SSE_ACHIEVEMENTS_LIST_BUTTON_SUBST_MARKER') : '')")
+
+			(substituteElement
+				(key = '[icon_marker]')
+				(element = 'SseCustomDescriptionInfo')
+				(args
+					_sseDescriptionItems = "sseDescriptionItems"
+				)
+				(offset = 6px)
+			)
 		)
+	)
+
+	(block
+		(bind visible "isSingleDescriptionItemVisible")
+		(style
+			(width = 100%)
+			(bind marginTop "descriptionItemType == SC.Common.DESCRIPTION_ITEM_TYPE.SHIP ? SXS : 6px")
+		)
+		(controller $Instance
+			(bind enabled "isSingleDescriptionItemVisible")
+			(bind renderer "SSE_DESCRIPTION_ELEMENT_RENDERER[descriptionItemType]")
+			(args
+				_params = "sseDescriptionItems[0].params"
+				_amount = "countableIdsMaxProgress"
+			)
+		)
+	)
+
+	(tf
+		(bind visible "_isInBattle && taskDescriptionData.ids_short")
+		(class $TextDefaultNM)
+		(style
+			(width = 100%)
+			(marginTop = "S")
+			(alpha = "TC")
+		)
+		(bind text "taskDescriptionData.ids_short")
 	)
 
 	(block
@@ -1378,7 +1459,251 @@
 	)
 )
 
-(def element SseProgress (_sseEntityId:number, _conditionId:number, _isPostBattle:bool = false, _isPostBattleSseItem:bool = false)
+(def element SseCustomDescriptionInfo (_sseDescriptionItems:array = [])
+	(style
+		(position = "absolute")
+		(width = 24px)
+		(height = 12px)
+		(align = "center|middle")
+	)
+	(dispatch evAchievementInfoHovered args="{ isHovered: true }" dir="EventDirection.UP" on='rollOver')
+	(dispatch evAchievementInfoHovered args="{ isHovered: false }" dir="EventDirection.UP" on='rollOut')
+
+	(controller $Tooltip
+		(renderer = 'SseCustomDescriptionInfotip')
+		(args
+			_sseDescriptionItems = "_sseDescriptionItems"
+		)
+		(macro VERTICAL_INFOTIP_BEHAVIOUR "1")
+		(align = "bottom|center")
+		(hideOnMove = true)
+		(offsetMap = "{ left: 0px, top: 10px, right: 0px, bottom: 10px }")
+	)
+
+	(element ImageButton
+		_width = 22px
+		_height = 22px
+		_backgroundImage = 'url:../service_kit/buttons/icon_info.png'
+	)
+)
+
+(def element SseCustomDescriptionInfotip (_sseDescriptionItems:array)
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+
+		(var itemType:number = "_sseDescriptionItems[0].type")  
+		(var vgapValue:number = "	itemType == SC.Common.DESCRIPTION_ITEM_TYPE.CURRENCY	? XXS :
+									itemType == SC.Common.DESCRIPTION_ITEM_TYPE.CREW		? S
+																							: M")
+	)
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP)
+
+	(style (width = 320px))
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "'IDS_SSE_CONDITIONS_INFOTIP_TITLE_' + SC.Common.DESCRIPTION_ITEM_TYPE.VALUE_TO_NAME[itemType]"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style
+				(width = 100%)
+				(vgap = "vgapValue")
+			)
+			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+			(controller $Repeat
+				(bind renderer "SSE_DESCRIPTION_ELEMENT_RENDERER[itemType]")
+				(bind count "_sseDescriptionItems.length")
+				(args
+					_params = "_sseDescriptionItems[$index].params"
+					_isInfotipItem = true
+				)
+			)
+		)
+	)
+)
+
+(def element SseDescriptionItemLootbox (	_params:dict = {},
+											_isInfotipItem:bool = false,
+											_isFromMotivator:bool = false)
+	(scope
+		(var lootboxData:dict = "{
+			'subtype': _params.lootboxName,
+			'amount': 0,
+			'params': {'isPremium': _params.isPremium, 'isLinkAvailable': false}
+		}")
+	)
+	(style (width = 100%))
+	(controller $Instance renderer='SseDescriptionDottedText'
+		(bind enabled "!_isInfotipItem")
+		(args
+			_title = "'IDS_REWARD_LOOTBOX_' + _params.lootboxName + '_TITLE_QUOTES'"
+			_isFromMotivator = "_isFromMotivator"
+		)
+	)
+
+	(tf
+		(bind visible "_isInfotipItem")
+		(class $TextDefaultBold18NM)
+		(style (alpha = "TA"))
+		(bind text "'IDS_REWARD_LOOTBOX_' + _params.lootboxName + '_TITLE'")
+	)
+
+	(controller $Tooltip
+		(renderer = 'RewardLootboxTooltip')
+		(args
+			_rewardItem = "lootboxData"
+			_isTooltipAmountVisible = false
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element SseDescriptionItemCrew (_params:dict = {}, _isFromMotivator:bool = false)
+	(scope
+		(struct crewHistory = PULL_CREW_HISTORY_INFO(_crewHistoryId = "_params.crewHistoryId"))
+		(var crewName:str = "crewHistory.component.fullName ?: ''" (event "crewHistory.component.evRankChanged"))
+		(var isCrewLegendary:bool =	"crewHistory.component.rarity == SC.Common.UNIFIED_ITEM_RARITY.LEGENDARY" (event "crewHistory.component.evRarityChanged"))
+	)
+	(style (width = 100%))
+
+	(hblock
+		(style
+			(align = "middle")
+			(bind width "_isFromMotivator ? 100% : auto")
+		)
+
+		(block
+			(style
+				(width = 24px)
+				(height = 24px)
+				(marginRight = "XXS")
+				(backgroundSize = "cover")
+				(backgroundImage = 'swf:../service_kit/filters_svg/filters_svg.swf:with_commander')
+			)
+			(bind colorTransform "isCrewLegendary ? COLOR_TRANSFORM_WHITE_TO_YELLOW : CT_NONE")
+		)
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(bind class "_isFromMotivator ? '$SseDescriptionMotivatorText' : '$None'")
+			(style (alpha = "TA"))
+			(bind text "crewName")
+		)
+	)
+
+	(controller $Tooltip
+		(renderer = 'CrewTooltip')
+		(args
+			_crewHistoryId = "_params.crewHistoryId"
+			_hasVoiceMarker = "crewHistory.component.hasVoiceOver"
+			_noMouseInstruction = true
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element SseDescriptionItemShip (_params:dict = {}, _isFromMotivator:bool = false)
+	(style (bind width "_isFromMotivator ? 100% : auto"))
+
+	(element ShipLineItemNM
+		_shipId = "_params.shipID"
+		_withFlag = true
+		_width = "_isFromMotivator ? '100%' : ''"
+	)
+
+	(controller $Tooltip
+		(renderer = 'ShipExtendedTooltip')
+		(args
+			_shipId = "_params.shipID"
+			_isRewards = true
+			_hasShipImage = true
+		)
+		(macro DEFAULT_TOOLTIP_HORIZONTAL_BEHAVIOUR)
+	)
+)
+
+(def element SseDescriptionItemCurrency (	_params:dict = {},
+											_amount:number = 0,
+											_isInfotipItem:bool = false)
+	(scope
+		(struct rewardSubtype = CORRECT_REWARD_RESOURCE_SUBNAME(_subtype = "_params.currencyID"))
+		(var currencyData:dict = "{
+			'type': SC.Common.REWARD_TYPE.RESOURCE,
+			'subtype': rewardSubtype.value,
+			'amount': _amount
+		}")
+	)
+
+	(controller $Instance renderer='PriceTag'
+		(bind enabled "!_isInfotipItem")
+		(args
+			_priceInfo = "{
+				finalPrice: currencyData.amount,
+				currency: rewardSubtype.value
+			}"
+			_size = "SIZE.MEDIUM"
+		)
+	)
+
+	(hblock
+		(bind visible "_isInfotipItem")
+		(style (align = "middle"))
+
+		(element Currency
+			_currency = "rewardSubtype.value"
+			_size = "SIZE.MEDIUM"
+		)
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(style (alpha = "TA"))
+			(bind text "'IDS_CURRENCY_' + rewardSubtype.value")
+		)
+	)
+
+	(controller $Tooltip
+		(renderer = 'CurrencyTooltip')
+		(args
+			_currency = "rewardSubtype.value"
+			_isReward = true
+			_isAmountVisible = "false"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element SseDescriptionDottedText (_title:str = '', _isFromMotivator:bool = false)
+	(style (bind width "_isFromMotivator ? 100% : auto"))
+	(tf
+		(class $TextDefault18NM)
+		(bind class "_isFromMotivator ? '$SseDescriptionMotivatorText' : '$None'")
+		(style (alpha = "TA"))
+		(bind text "_title")
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(bottom = "-XS")
+			(width = 100%)
+		)
+
+		(element DottedLine
+			_alpha = 0.9
+		)
+	)
+)
+
+(def element SseProgress (	_sseEntityId:number,
+							_conditionId:number,
+							_isPostBattle:bool = false,
+							_isInBattle:bool = false, 
+							_isPostBattleSseItem:bool = false,
+							_isBettingBasketItem:bool = false,
+							_entityBattleProgress:number = 0)
 	(scope
 		(var sseEntity:dhEntity = "getEntity(_sseEntityId)")
 		(var sseEpicComponent:dhComponent =		"sseEntity.sseEpic")
@@ -1399,7 +1724,7 @@
 
 		
 		(var sseProgressCurrent:number = "	(isEpic || isChain)	? progressCurrent
-																: taskDescriptionData.currentProgress")
+																: taskDescriptionData.currentProgress ?: 0")
 
 		(var sseProgressBattle:number = "	isEpic	? epicBattleProgress :
 											isChain	? chainBattleProgress
@@ -1409,8 +1734,10 @@
 										isChain		? progressMax
 													: taskDescriptionData.maxProgress")
 
-		(var progressBeforeBattle:number = "sseProgressMax ? (sseProgressCurrent - sseProgressBattle) / sseProgressMax : 0")
-		(var progressAfterBattle:number = "sseProgressMax ? sseProgressBattle / sseProgressMax : 0")
+		(var progressBeforeBattle:number = "sseProgressMax 	? (sseProgressCurrent - sseProgressBattle) / sseProgressMax : 0")
+		(var progressAfterBattle:number = "	sseProgressMax 	? (!_isPostBattle && _entityBattleProgress	? min(_entityBattleProgress, sseProgressMax - sseProgressCurrent)
+																										: sseProgressBattle) / sseProgressMax
+															: 0")
 
 		(var isSseProgressEnabled:bool = "sseProgressMax > 1 && !_isPostBattle")
 	)
@@ -1426,7 +1753,7 @@
 			(bind enabled "isSseProgressEnabled")
 			(args
 				_progress1 =	"progressBeforeBattle"
-				_color1 =		"progressAfterBattle ? SC.Ui_styles.SERVICE_COLORS.WHITE : SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+				_color1 =		"progressAfterBattle || _isInBattle ? SC.Ui_styles.SERVICE_COLORS.WHITE : SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
 				_progress2 =	"progressAfterBattle"
 				_color2 =		"SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
 			)
@@ -1434,14 +1761,14 @@
 	)
 
 	(block
-		(bind visible "isSseProgressEnabled && !_isPostBattleSseItem")
+		(bind visible "isSseProgressEnabled && !_isPostBattleSseItem && !_isBettingBasketItem")
 		(style (marginTop = "XS"))
 
 		(controller $Instance renderer='DefaultDividedCounter'
 			(bind enabled "isSseProgressEnabled")
 			(args
 				_curValueTextClass = '$TextDefaultNM'
-				_curValue = "sseProgressCurrent"
+				_curValue = "sseProgressCurrent + _entityBattleProgress > sseProgressMax ? sseProgressMax : sseProgressCurrent + _entityBattleProgress"
 				_maxValue = "sseProgressMax"
 				_doNotHideOnZeroMaxValue = true
 			)
@@ -1528,7 +1855,11 @@
 
 		(var choiceRewardCategory:str = "'choice' + (isClaimRewardAvailable ? '_claim' : '')")
 
-		(var rewardCategory:str = "	isManualRewardClaim		? choiceRewardCategory :
+		(var albumEventTags:array = "[ALBUM_EVENT_MAIN_SSE_TAG, ALBUM_EVENT_CRIMINAL_CAUGHT_TAG]")
+		(var isAlbumEvent:bool = "isIn(sseCoreComponent.tag, albumEventTags) || isIn(sseCorePersistentComponent.tag, albumEventTags)" (event "sseCoreComponent.evChanged"))
+
+		(var rewardCategory:str = "	isAlbumEvent			? 'collection_rare_beast' :
+									isManualRewardClaim		? choiceRewardCategory :
 									rewardCategorySseEpic	? rewardCategorySseEpic :
 									rewardCategorySseChain	? rewardCategorySseChain
 															: rewardCategorySseTask")
@@ -1799,7 +2130,7 @@
 		(element ControlBackground
 			_mouseDown = "_isInClaimWindow ? mouseHandler.mouseDown : false"
 			_mouseOver = "_isInClaimWindow ? mouseHandler.rollOver : false"
-			_selected = "isSelected"
+			_isSelected = "isSelected"
 			_hasInnerBackground = "_isInClaimWindow"
 		)
 

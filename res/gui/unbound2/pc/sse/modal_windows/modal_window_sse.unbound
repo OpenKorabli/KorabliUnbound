@@ -6,33 +6,31 @@
 		(struct skipBGAnimationData = SKIP_SHOW_ANIMATION(_previousRoute = "_previousRoute"))
 
 		(var sseWindowState:dhComponent = "getSingleComponent(CC.sseWindowState)")
-		(var selectedCategoryId:str = "sseWindowState.selectedTag" (event "sseWindowState.evChanged"))
+		(var selectedCategoryId:str = "sseWindowState.selectedTag" (event "sseWindowState.evSelectedTagChanged"))
 		(var isCommonTaskCategory:bool = "selectedCategoryId == SC.Sse.PREDEFINED_SSE_TAGS.COMMON")
 
 		(var selectedSseTagEntity:dhEntity = "getPrimaryEntity(CC.sseTag, selectedCategoryId)")
 		(var selectedSseTag:dhComponent = "selectedSseTagEntity.sseTag")
 		(var sseCategoryId:str = "selectedSseTag.id" (event "selectedSseTag.evChanged"))
-		(var sseTagName:str = "selectedSseTag.name" (event "selectedSseTag.evChanged"))
 		(var sseEpicBackground:str = "selectedSseTag.background" (event "selectedSseTag.evChanged"))
 		(var activeTasks:number = "selectedSseTag.activeAmount" (event "selectedSseTag.evChanged"))
 
-		(var shipAcesSeason:dhComponent = "getSingleComponent(CC.shipAcesSeason)")
-		(var shipAcesSeasonType:number = "shipAcesSeason.shipAcesType")
-
 		(struct sseShipAcesRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_SHIP_ACES"))
 		(struct sseOpenEndedRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_OPEN_ENDED"))
-		(struct sseNewbieQuestsRoute =	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS"))
 		(struct campaignsRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_CAMPAIGNS"))
 		(struct sseRoute =				PULL_FULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE"))
+		(struct bettingRoute =			PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.BETTING"))
+		(var isQuestRouteActive:bool =	"isMatch(sseRoute.activeChild ?: '', SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_.*')")
+		(struct newbieQuestsInfo = GET_NQ_WINDOW_INFO(_configID = "selectedCategoryId"))
+		(struct finalReward = GET_NQ_FINAL_REWARD_TYPE(_configID = "selectedCategoryId"))
+		(var isNewbieQuestActive:bool =	"isQuestRouteActive && toBool(newbieQuestsInfo.newbieQuestsConfig)")
 
-		(var isShipAcesSeasonNation:bool = "shipAcesSeasonType == SC.Common.SHIP_ACES_TYPE.NATION && sseShipAcesRoute.isActive")
-		(var isShipAcesSeasonShipType:bool = "shipAcesSeasonType == SC.Common.SHIP_ACES_TYPE.SHIP_TYPE && sseShipAcesRoute.isActive")
+		(var isCommonSse:bool = "!sseShipAcesRoute.isActive && !sseOpenEndedRoute.isActive && !isNewbieQuestActive && !campaignsRoute.isActive && !bettingRoute.isActive")
 
-		(var isCommonSse:bool = "!sseShipAcesRoute.isActive && !sseOpenEndedRoute.isActive && !sseNewbieQuestsRoute.isActive && !campaignsRoute.isActive")
-
-		(var backgroundSelectedCategory:str = "	sseShipAcesRoute.isActive	? 'ship_aces'	:
-												campaignsRoute.isActive		? 'campaign'	:
-												sseOpenEndedRoute.isActive	? 'default'		:
+		(var backgroundSelectedCategory:str = "	sseShipAcesRoute.isActive	? 'ship_aces' :
+												campaignsRoute.isActive		? 'campaign' :
+												bettingRoute.isActive		? 'betting' :
+												sseOpenEndedRoute.isActive	? 'default' :
 												sseEpicBackground			? sseEpicBackground
 																			: 'default'")
 
@@ -40,15 +38,9 @@
 		(var bpFinishTime:number = "battlePassEntity.battlePass.finishTime ?: 0" (event "battlePassEntity.battlePass.evChanged"))
 		(var isBattlePassCategory:bool = "sseCategoryId == SC.Sse.PREDEFINED_SSE_TAGS.BATTLEPASS && sseRoute.activeChild == SC.Ui_windows.ROUTE.SSE_BATTLEPASS")
 
-		(var newbieQuestsExpireTimerEntity:dhEntity = "getSingleEntity(CC.newbieQuestsExpireTimer)")
-		(var newbieQuestsExpireTimer:number = "newbieQuestsExpireTimerEntity.newbieQuestsExpireTimer.expire")
-
-		(struct newbieQuestsProgression = GET_NQ_PROGRESSION_COMPLETION_INFO())
-		(struct finalReward = GET_NQ_FINAL_REWARD_TYPE())
-
-		(var renderStatusItem:str = "sseNewbieQuestsRoute.isActive 												? 'NewbieQuestsCategoryStatus' :
-									isCommonSse || sseShipAcesRoute.isActive || sseOpenEndedRoute.isActive		? 'SseCategoryStatus'
-																												: ''")
+		(var renderStatusItem:str = "isNewbieQuestActive 													? 'NewbieQuestsCategoryStatus' :
+									isCommonSse || sseShipAcesRoute.isActive || sseOpenEndedRoute.isActive	? 'SseCategoryStatus'
+																											: ''")
 
 		(struct carouselAreaHeightPref = GET_PREF_NUMBER(_option="'ui.carousel.carouselAreaHeight'"))
 
@@ -58,6 +50,8 @@
 		(var activeDoneTasksCollection:dhCollection = "getCollection(CC.campaignTaskPlayer).getChildByPath('active.taskStateDone')")
 		(var activeDoneTasksLen:number = "activeDoneTasksCollection.length")
 		(var hasActiveUnfinishedTasks:bool = "activeTasksLen - activeDoneTasksLen > 0")
+		(var bgPath:str = "isNewbieQuestActive ? 'url:../bg/newbie_quests/' + newbieQuestsInfo.background + '.jpg' : ''")
+		(var bgCustomData:dict = "isNewbieQuestActive ? {'backgroundColor' : CT_NONE, 'backgroundPath' : bgPath, 'isStatic': true, 'hasEffect': false} : {}")
 	)
 
 	(macro SOUND_DOCK_INSET_HANDLER "SC.Ui_windows.ROUTE.SSE")
@@ -66,28 +60,25 @@
 
 	(block
 		(class $DockInsetPageHeaderOffset)
-		(bind visible "!sseNewbieQuestsRoute.isActive")
 		(macro DEFAULT_CACHED_SHOW_ANIMATION_BG
 			_isSkip = "skipBGAnimationData.isSkip"
 		)
 
-		(controller $Instance renderer='AnimatedBackground'
-		(bind enabled "!sseNewbieQuestsRoute.isActive")
-			(args
-				_selectedCategory = "backgroundSelectedCategory"
-				_type = "SC.Ui_styles.ANIMATED_BG.SSE"
-			)
+		(element AnimatedBackground
+			_selectedCategory = "backgroundSelectedCategory"
+			_type = "SC.Ui_styles.ANIMATED_BG.SSE"
+			_customData = "bgCustomData"
 		)
 	)
 
 	(block
 		(class $DockInsetPageHeaderOffset)
-		(bind visible "sseNewbieQuestsRoute.isActive")
+		(bind visible "isNewbieQuestActive")
 
 		(block
 			(class $FullsizeAbsolute)
-			(style 
-				(bind backgroundImage "finalReward.isShipReward & finalReward.isSingleReward ? 'url:../bg/newbie_quests/sea.png' : 'url:../bg/newbie_quests/deck.jpg'")
+			(style
+				(bind backgroundImage "finalReward.isShipReward && finalReward.isSingleReward ? 'url:../bg/newbie_quests/ship_shadow.png' : 'url:../bg/newbie_quests/shadow.png'")
 				(backgroundSize = "cover")
 			)
 		)
@@ -119,12 +110,12 @@
 				)
 			)
 
-
 			(block
 				(controller $Instance renderer='PinnedTasksCountStatus'
 					(bind enabled "	!campaignsRoute.isActive &&
 									!sseShipAcesRoute.isActive &&
-									!(sseNewbieQuestsRoute.isActive && newbieQuestsProgression.isCompleted)")
+									!bettingRoute.isActive &&
+									!(isNewbieQuestActive && newbieQuestsInfo.isCompleted)")
 				)
 			)
 
@@ -133,11 +124,14 @@
 								isBattlePassCategory && (activeTasks || serverTime <= bpFinishTime) ||
 								sseShipAcesRoute.isActive ||
 								sseOpenEndedRoute.isActive ||
-								sseNewbieQuestsRoute.isActive")
+								isNewbieQuestActive")
 				(block
 					(controller $Instance
 						(bind enabled "renderStatusItem && !((isCommonTaskCategory && isCommonSse))")
 						(bind renderer "renderStatusItem")
+						(args
+							_configID = "selectedCategoryId"
+						)
 					)
 				)
 			)
@@ -162,7 +156,8 @@
 										'sse_ship_aces':		'SseShipAcesChild',
 										'sse_open_ended':		'SseOpenEndedChild',
 										'sse_newbie_quests':	'SseNewbieQuestsChild',
-										'sse_campaigns':		'SseCampaignsChild'
+										'sse_campaigns':		'SseCampaignsChild',
+										'betting':				'SseBettingChild'
 }")
 
 (def element ModalWindowSseContent ()
@@ -178,7 +173,7 @@
 		(var activeChild:str= "routeEntity.route.activeChild" (event "routeEntity.route.evActiveChildChanged"))
 
 		(var sseWindowState:dhComponent =	"getSingleComponent(CC.sseWindowState)")
-		(var selectedCategoryId:str =		"sseWindowState.selectedTag"		(event "sseWindowState.evChanged"))
+		(var selectedCategoryId:str =		"sseWindowState.selectedTag"		(event "sseWindowState.evSelectedTagChanged"))
 		(var selectedContainerId:str =		"sseWindowState.selectedContainer"	(event "sseWindowState.evChanged"))
 		(var itemToShow:str =				"sseWindowState.itemToShow"			(event "sseWindowState.evChanged"))
 		(var activeTaskIndex:number =		"sseWindowState.activeTaskIndex"	(event "sseWindowState.evChanged"))
@@ -214,11 +209,19 @@
 
 		(struct sseShipAcesRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_SHIP_ACES"))
 		(struct sseOpenEndedRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_OPEN_ENDED"))
-		(struct sseNewbieQuestsRoute =	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS"))
 		(struct sseCampaignsRoute = 	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_CAMPAIGNS"))
+		(struct bettingRoute =			PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.BETTING"))
+		(var isQuestRouteActive:bool = "isMatch(activeChild ?: '', SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_.*')")
+		(var newbieQuestsConfig:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, selectedCategoryId)")
+		(var isNewbieQuestActive:bool =	"isQuestRouteActive && toBool(newbieQuestsConfig)")
 
-		(var isCommonSse:bool = "!sseShipAcesRoute.isActive && !sseOpenEndedRoute.isActive && !sseNewbieQuestsRoute.isActive && !sseCampaignsRoute.isActive")
+		(var isCommonSse:bool = "	!sseShipAcesRoute.isActive &&
+									!sseOpenEndedRoute.isActive &&
+									!isNewbieQuestActive &&
+									!sseCampaignsRoute.isActive &&
+									!bettingRoute.isActive")
 		(var renderChild:str = "isCommonSse								? SSE_CONTENT_CHILDREN['sse_common'] :
+								isNewbieQuestActive						? SSE_CONTENT_CHILDREN['sse_newbie_quests'] :
 								activeChild in SSE_CONTENT_CHILDREN		? SSE_CONTENT_CHILDREN[activeChild]
 																		: ''")
 	)
@@ -262,9 +265,9 @@
 				(height = 100%)
 				(bind width "isFeatureSseLocked || isSmallStageWidth ? 100% : SSE_DEFAULT_CONTENT_WIDTH")
 				(bind marginLeft "isSmallStageWidth || isFeatureSseLocked ? 0 : centeredIndent")
-				(bind paddingLeft "	sseNewbieQuestsRoute.isActive	? isFeatureSseLocked	? isSmallStageWidth ? S		: 40px
-																							: isSmallStageWidth	? 0px	: -70px
-																	: 0px")
+				(bind paddingLeft "	isNewbieQuestActive	? isFeatureSseLocked	? isSmallStageWidth ? S		: LS
+																				: isSmallStageWidth	? 0px	: -70px
+														: 0px")
 			)
 			(controller $Instance
 				(bind enabled "renderChild")
@@ -276,6 +279,7 @@
 					_isEpic = "isEpic"
 					_isChain = "isChain"
 					_itemsByCategory = "itemsByCategoryCollection"
+					_configID = "selectedCategoryId"
 					_epicTasks = "epicTasksCollection"
 					_chainTasks = "chainTasksCollection"
 					_activeTaskIndex = "activeTaskIndex"

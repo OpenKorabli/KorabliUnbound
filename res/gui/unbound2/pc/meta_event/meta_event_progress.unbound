@@ -1,15 +1,13 @@
 (def constant META_EVENT_REWARD_SIZE 112px)
 
-(def constant META_EVENT_REWARDS_CAROUSEL_HEIGHT 146px)
-
 (def constant META_EVENT_THRESHOLDS_TO_SHOW_BEFORE_CURRENT_LEVEL 4)
 
 (def constant META_EVENT_REWARD_ELEMENT {
-		'Exterior': 'MetaEventRewardViewExterior',
-		'Crew': 'MetaEventRewardViewCrew'
+		'Exterior':		'MetaEventRewardViewExterior',
+		'Crew':			'MetaEventRewardViewCrew',
+		'Achievement':	'MetaEventRewardViewAchievement'
 	}
 )
-
 
 (def element MetaEventMainInset (_previousRoute:str)
 	(scope
@@ -21,7 +19,12 @@
 		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
 		(struct metaEventState = PULL_META_EVENT_STATE(_component="metaEvent"))
 		(struct metaEventTimer = PULL_META_EVENT_TIMER(_component="metaEvent"))
-		(struct metaEventProgression = PULL_META_EVENT_PROGRESSION(_component="metaEvent"))
+
+		(var mainProgression:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.MAIN_PROGRESSION)")
+		(var lastThresholdEntity:dhEntity = "mainProgression.getEntityAtIndex(mainProgression.length - 1)")
+		(var lastThresholdState:number = "lastThresholdEntity.metaEventThreshold.state" (event "lastThresholdEntity.metaEventThreshold.evChanged"))
+		(var isCompleted:bool = "lastThresholdState == SC.Common.META_EVENT_THRESHOLD_STATE.PASSED")
+
 		(var timerText:str = "metaEventState.isFinalStatsTimeReached	? 'IDS_META_EVENT_FINISHED'
 																		: subst('IDS_SUBST_META_EVENT_TIMER_TILL_END', [], { _timeLeft: metaEventTimer.progressionFinishTime.value })")
 		(var unifiedStatus:str = "	metaEventState.isFinalStatsTimeReached	? SC.Ui_styles.UNIFIED_STATUS.DEFAULT :
@@ -30,8 +33,18 @@
 		(var description:str = "metaEventState.isFinalStatsTimeReached	? 'IDS_META_EVENT_DESCRIPTION_FINISHED'
 																		: 'IDS_META_EVENT_DESCRIPTION_ACTIVE'")
 
-		(var isRewardVisible:bool = "metaEvent.rewardThresholdId != 0" (event "metaEvent.evChanged"))
+		(var selectedRewardEntityId:number = "metaEvent.selectedReward" (event "metaEvent.evChanged"))
+
 		(var metaEventProgressEntityId:number = "metaEvent.rewardThresholdId" (event "metaEvent.evChanged"))
+		(var metaEventThreshold:dhComponent = "getEntity(metaEventProgressEntityId).metaEventThreshold")
+		(var progressRewardEntityId:number = "metaEventThreshold.rewards[0]")
+		(var rewardsState:array = "metaEventThreshold.rewardsState" (event "metaEventThreshold.evChanged"))
+
+		(var observableRewardEntityId:number = "selectedRewardEntityId ?: progressRewardEntityId")
+
+		(var isMultipleReward:bool = "metaEventThreshold.rewards.length > 1")
+		(var isClaimButtonVisible:bool = "	isMultipleReward &&
+											!isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, rewardsState)")
 
 		(var eventBattleId:number = "metaEvent.eventBattleId" (event "metaEvent.evChanged"))
 		(var battleEntity:dhEntity = "getPrimaryEntity(CC.battleType, SC.Common.BATTLE_TYPES.EVENT_BATTLE + '_' + toString(eventBattleId))")
@@ -40,8 +53,8 @@
 		(var qualityGraphics:str = "qualityGraphicsPref.value")
 		(var isStatic:bool = "isIn(qualityGraphics, [SC.Ui_prefs.GRAPHICS_PRESET.LOW, SC.Ui_prefs.GRAPHICS_PRESET.MINIMUM])")
 	)
-
 	(macro SOUND_DOCK_INSET_HANDLER "SC.Ui_windows.ROUTE.META_EVENT")
+	(bindcall externalCall 'sound.playSetSoundDirect' "['meta_event_reward', 'switch']" (bind trigger "selectedRewardEntityId"))
 
 	(class $Fullsize)
 
@@ -61,12 +74,11 @@
 	)
 
 	(hblock
-		(macro DEFAULT_CACHED_SHOW_ANIMATION 1)
 		(class $Fullsize)
 		(style
 			(paddingLeft = "{1280:MS, 1920: XL}")
 			(paddingRight = "{1280:MS, 1920: XL}")
-			(paddingTop = "{720:MS, 1080: XL}")
+			(paddingTop = "{720:SXS, 1080: XL}")
 		)
 
 		(block
@@ -74,82 +86,104 @@
 			(style (top = "{720:0px, 1080:XXL}"))
 
 			(block
-				(style
-					(position = "absolute")
-					(top = "{720:-28px, 1080:-65px}")
-					(left = "{1280:-256px, 1920:-310px}")
-				)
 				(block
 					(style
-						(width = 262px)
-						(height = 245px)
-						(backgroundImage = 'url:../events/meta_event/drone.png')
-						(backgroundSize = "cover")
+						(position = "absolute")
+						(width = 800px)
+						(height = 800px)
+						(bind left "isSmallScreen ? -120px : -200px")
+						(bind top "isSmallScreen ? -100px : -180px")
+						(bind scaleY "isSmallScreen ? 0.8 : 1")
+						(bind scaleX "isSmallScreen ? 0.8 : 1")
 					)
 
 					(block
-						(bind visible "isRewardVisible")
 						(class $FullsizeAbsolute)
-						(style (backgroundImage = 'url:../animations/spine/meta_event/light.skel'))
+						(style
+							(hitTest = false)
+							(backgroundSize = "cover")
+							(backgroundImage = 'url:../animations/spine/meta_event/reward_lukomorye.skel')
+						)
 						(controller $Spine
-							(bindcall pause init=true (bind enabled "isStatic"))
-							(bindcall resume (bind enabled "!isStatic"))
+							(play sequence={name: 'static'})
 						)
 					)
-				)
-				(block
-					(bind visible "isRewardVisible")
-					(style
-						(position = "absolute")
-						(top = "MS")
-						(left = "XS")
-						(width = 600px)
-						(height = 400px)
-						(backgroundImage = 'url:../animations/spine/meta_event/lasers.skel')
-					)
-					(controller $Spine
-						(bindcall pause init=true (bind enabled "isStatic"))
-						(bindcall resume (bind enabled "!isStatic"))
-					)
-				)
-			)
 
-			(block
-				(block
-					(controller $Instance renderer='MetaEventRewardView'
-						(bind enabled "isRewardVisible")
-						(args
-							_metaEventProgressEntityId = "metaEventProgressEntityId"
+					(block
+						(class $FullsizeAbsolute)
+						(style
+							(hitTest = false)
+							(backgroundSize = "cover")
+							(backgroundImage = 'url:../animations/spine/meta_event/reward_lukomorye.skel')
+						)
+
+						(controller $Spine
+							(play sequence={name: 'empty'})
+							(bindcall play sequence="{name:'blink', repeatCount:1}" watch=false (bind trigger "selectedRewardEntityId"))
+							(bindcall pause init=true)
 						)
 					)
 				)
+
 				(block
-					(class $FullsizeAbsolute)
-					(style (backgroundColor = "NO_COLOR"))
-					(bind isMask "!isStatic")
+					(style
+						(pivotX = 50%)
+						(pivotY = 50%)
+					)
+					(colorTransform = "CT_NONE")
+
+					(element MetaEventRewardView
+						_observableRewardEntityId = "observableRewardEntityId"
+					)
+
 					(controller $Animation
 						(bindcall play
-							from="{alpha: 0, visualOffsetY:-400px}"
-							to="{alpha: 1, visualOffsetY: 0px}"
-							duration = 1.5
-							on='addedToStage'
-							(bind enabled "!isStatic")
+							easing="Easing.quad_in"
+							keyframes="[
+								{
+									time: 0,
+									to: {
+											visualScaleX: 0.2,
+											visualScaleY: 0.2,
+											alpha: 0,
+											colorTransform: MASTERY_EMBLEM_CT_WHITE
+										}
+								},
+								{
+									time: 0.4,
+									to: {
+											visualScaleX: 0.4,
+											visualScaleY: 0.4,
+											alpha: 0.03,
+											colorTransform: MASTERY_EMBLEM_CT_WHITE
+										}
+								},
+								{
+									time: 0.45,
+									to: {
+											visualScaleX: 0.9,
+											visualScaleY: 0.9,
+											alpha: 0.8,
+											colorTransform: MASTERY_EMBLEM_CT_WHITE
+										}
+								},
+								{
+									time: 0.6,
+									to: {
+											visualScaleX: 1,
+											visualScaleY: 1,
+											alpha: 1,
+											colorTransform: CT_NONE
+										}
+								}
+							]"
+							(bind trigger "selectedRewardEntityId")
 						)
-					)
-				)
-			)
-
-			(block
-				(class $FullsizeAbsolute)
-				(controller $Instance renderer='RewardNoiseAnimation'
-					(bind enabled "isRewardVisible")
-					(args
-						_isStatic = "isStatic"
+						(dispatch evRewardAnimEnded dir="EventDirection.UP" on=evAnimEnded)
 					)
 				)
 			)
 		)
-
 
 		(block
 			(macro DEFAULT_CACHED_SHOW_ANIMATION 1)
@@ -185,29 +219,31 @@
 				(bind htmlText "description")
 			)
 
-			(block
-				(style
-					(width = 232px)
-					(vgap = "{720:S, 1080:M}")
-				)
-
+			(hblock
 				(element DefaultButton
 					_label = 'IDS_META_EVENT_ABOUT_LINK_TEXT'
+					_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
 					_isExternal = true
 					_focusIndex = 0
-					_width = 100%
+					_width = 160px
 					_methods = "[
 						{
 							type: 'inputMapping.onAction',
 							name: 'navigateTo',
-							args: {	route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
-									data: { url: SC.Ui_windows.GUI_URL.META_EVENT_LANDING_IN_GAME }}
+							args: {
+								route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
+								data: { url: SC.Ui_windows.GUI_URL.META_EVENT_LANDING_IN_GAME }
+							}
 						}
 					]"
 				)
 
 				(block
-					(style (width = 100%))
+					(style
+						(width = 160px)
+						(marginLeft = "S")
+					)
+
 					(controller $Instance renderer='DefaultButton'
 						(bind enabled "battleEntity.id")
 						(args
@@ -232,21 +268,43 @@
 			(macro DEFAULT_CACHED_SHOW_ANIMATION 1)
 			(style
 				(width = 100%)
+				(marginTop = "!metaEventState.isFinalStatsTimeReached ? {720:-L, 1080:0px} : 0px")
 				(align = "right")
 			)
 			(controller $Instance renderer='MetaEventTasks'
-				(bind enabled "metaEventState.isActive && !metaEventProgression.isCompleted")
+				(bind enabled "!metaEventState.isFinalStatsTimeReached")
+			)
+			(controller $Instance renderer='MetaEventTasksSummary'
+				(bind enabled "metaEventState.isFinalStatsTimeReached")
 			)
 		)
 	)
 
-	(block
+	(hblock
 		(macro DEFAULT_CACHED_SHOW_ANIMATION 2)
-		(style
-			(marginBottom = "{720:S, 1080: L}")
-			(paddingLeft = "{1280:MS, 1920: XL}")
+		(style (width = 100%))
+
+		(block
+			(style
+				(marginBottom = "{720:S, 1080: L}")
+				(paddingLeft = "{1280:MS, 1920: XL}")
+			)
+			(element MetaEventProgressStatus)
 		)
-		(element MetaEventProgressStatus)
+
+		(block
+			(class $MiddleAlignedAbsolutely)
+			(style (bottom = "{720:S, 1080: L}"))
+
+			(controller $Instance renderer='MetaEventRewardClaim'
+				(bind enabled "isClaimButtonVisible")
+				(args
+					_rewardEntityId = "observableRewardEntityId"
+					_thresholdEntityId = "metaEventProgressEntityId"
+					_isSmallScreen = "isSmallScreen"
+				)
+			)
+		)
 	)
 
 	(block
@@ -259,12 +317,131 @@
 	)
 )
 
+(def element MetaEventRewardClaim (	_rewardEntityId:number = 0,
+									_thresholdEntityId:number = 0,
+									_isSmallScreen:bool = false)
+	(scope
+		(var thresholdEntity:dhEntity = "getEntity(_thresholdEntityId)")
+		(var thresholdComponent:dhComponent = "thresholdEntity.metaEventThreshold")
+		(struct metaEventThreshold = PULL_META_EVENT_THRESHOLD(_component = "thresholdComponent"))
+		(var isAvailableReward:bool = "	metaEventThreshold.isPassed &&
+										isIn(SC.Common.META_EVENT_REWARD_STATE.UNCLAIMED, metaEventThreshold.rewardsState)")
+	)
+	(style (align = "center"))
+
+	(tf
+		(bind class "_isSmallScreen ? '$TextDefaultBold18NM' : '$TextDefaultBold36NM'")
+		(style
+			(marginBottom = "{720:SXS, 1080:MS}")
+			(alpha = "TA")
+		)
+		(text = 'IDS_BATTLEPASS_REWARDS_CHOICE')
+	)
+
+	(block
+		(element DefaultButton
+			_width = 150px
+			_label = 'IDS_META_EVENT_CLAIM_BUTTON'
+			_size = "_isSmallScreen ? SIZE.SMALL : SIZE.MEDIUM"
+			_enabled = "isAvailableReward"
+			_methods = "[
+				{
+					type: 'inputMapping.onRequest',
+					name: 'rewardMultipleClaimConfirm',
+					args: {
+						_rewardEntityId: _rewardEntityId,
+						_thresholdEntityId: _thresholdEntityId
+					}
+				}
+			]"
+		)
+		(controller $Tooltip
+			(bind enabled "!isAvailableReward")
+			(renderer = 'SimpleStatusTooltip')
+			(args
+				_text = 'IDS_META_EVENT_CLAIM_BUTTON_TOOLTIP'
+				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.NEGATIVE"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+)
+
+(def element MetaEventTasksSummary ()
+	(scope
+		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
+		(var doneTaskCounts:array = "metaEvent.doneTaskCounts ?: []" (event "metaEvent.evChanged"))
+	)
+	(style (width = 360px))
+
+	(block
+		(class $FullsizeAbsolute)
+
+		(element BlurMapRoundedWithLayerContrastPanel)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
+				(borderRadius = "XS")
+				(alpha = 0.2)
+			)
+		)
+	)
+
+	(block
+		(style
+			(width = 100%)
+			(paddingTop = "SXS")
+			(paddingBottom = "SXS")
+			(paddingLeft = "M")
+			(paddingRight = "M")
+		)
+
+		(tf
+			(class $TextDefaultBold20NM)
+			(style (alpha = "TA"))
+			(bind text "toUpper(tr('IDS_META_EVENT_TASKS_SUMMARY'))")
+		)
+	)
+
+	(element HorizontalDividerTwoPx)
+
+	(block
+		(style
+			(width = 100%)
+			(paddingTop = "SXS")
+			(paddingBottom = "M")
+			(paddingLeft = "M")
+			(paddingRight = "M")
+		)
+		(tf
+			(class $TextDefaultNM)
+			(style
+				(marginBottom = "SXS")
+				(alpha = "TA")
+			)
+			(bind text "subst('IDS_META_EVENT_TASKS_SIDE_TITLE_0', [], {_count: doneTaskCounts[0]})")
+		)
+
+		(tf
+			(class $TextDefaultNM)
+			(style (alpha = "TA"))
+			(bind text "subst('IDS_META_EVENT_TASKS_SIDE_TITLE_1', [], {_count: doneTaskCounts[1]})")
+		)
+	)
+)
+
 (def element MetaEventTasks ()
 	(scope
 		(macro PULL_SHIP_ID)
-		(var metaEventTasks:dhCollection = "getCollection(CC.metaEventTask).getChildByPath('sorted')")
+
+		(var battlePassComponent:dhComponent = "getSingleComponent(CC.battlePass)")
+		(struct battlePassType = PULL_BATTLEPASS_TYPE(_component = "battlePassComponent"))
+
+		(var metaEventTasks:dhCollection = "getCollection(CC.metaEventTask).getChildByPath('byActive.1')")
 		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
-		(var restrictionsEntityId:number = "metaEvent.restrictionsEntityId ?: 0" (event "metaEvent.evChanged"))
+		(var restrictionsEntityId:number = "metaEvent.restrictionsEntityId ?: SC.Common.DH_INVALID_ENTITY_ID.VALUE" (event "metaEvent.evChanged"))
 		(var restrictionsEntity:dhEntity = "getEntity(restrictionsEntityId)")
 		(var battleTypes:array = "restrictionsEntity.battleTypesView.viewList  ?: []" (event "restrictionsEntity.battleTypesView.evBattleTypesViewChanged"))
 		(var shipRestrictions:array = "restrictionsEntity.shipListRestrictions.selectedFilters ?: []")
@@ -273,24 +450,35 @@
 	)
 
 	(style (width = 360px))
-	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(block
+		(class $FullsizeAbsolute)
+
+		(element BlurMapRoundedWithLayerContrastPanel)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
+				(borderRadius = "XS")
+				(alpha = 0.2)
+			)
+		)
+	)
 
 	(block
 		(style
 			(width = 100%)
+			(marginBottom = "SXS")
 			(paddingLeft = "M")
 			(paddingTop = "SXS")
-			(paddingBottom = "SXS")
 			(paddingRight = "S")
 			(backgroundColor = "NO_COLOR")
 		)
 
 		(tf
 			(class $TextDefaultBold18NM)
-			(style
-				(width = 100%)
-				(alpha = "TA")
-			)
+			(style(alpha = "TA"))
 			(text = 'IDS_META_EVENT_TASKS_TITLE')
 		)
 
@@ -305,10 +493,9 @@
 	(block
 		(style
 			(width = 100%)
-			(marginBottom = "SXS")
-			(paddingTop = "SXS")
+			(marginTop = "{720:S, 1080:SXS}")
+			(marginBottom = "{720:S, 1080:SXS}")
 			(paddingLeft = "M")
-			(paddingRight = "M")
 		)
 
 		(tf
@@ -373,6 +560,7 @@
 			(args
 				_entityId = "metaEventTasks[$index].id"
 				_playerShipId = "playerShipId"
+				_isBonusesBp = "battlePassType.isPaidEnhanced"
 			)
 		)
 	)
@@ -394,11 +582,21 @@
 	)
 )
 
-(def element SmallTaskItem (_entityId:number = 0, _playerShipId:number = 0)
+(def element SmallTaskItem (	_entityId:number = 0,
+								_playerShipId:number = 0,
+								_isBonusesBp:bool = false,
+								_isResetMW:bool = false)
 	(scope
 		(struct mouseHandler = MOUSE_HANDLER())
 
+		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
+		(var taskRerollPrice:number = "metaEvent.taskRerollPrice ?: 0" (event "metaEvent.evChanged"))
+
+		(var accountResourceComponent:dhComponent =	"getSingleComponent(CC.accountResource)")
+		(var accountGold:number = "accountResourceComponent.gold ?: 0" (event "accountResourceComponent.evChangedGold"))
+
 		(var metaEventTask:dhComponent = "getEntity(_entityId).metaEventTask")
+		(var restrictionsEntityId:number = "metaEventTask.restrictionsEntityId ?: SC.Common.DH_INVALID_ENTITY_ID.VALUE" (event "metaEventTask.evChanged"))
 		(var rewards:array = "metaEventTask.rewards ?: []" (event "metaEventTask.evChanged"))
 		(var poolIndex:number = "metaEventTask.poolIndex" (event "metaEventTask.evChanged"))
 		(var condition:number = "metaEventTask.condition" (event "metaEventTask.evChanged"))
@@ -410,6 +608,8 @@
 		(var isShipReadyForBattle:bool = "shipOwnComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY" (event "shipOwnComponent.evUpdateLock"))
 		(var isShipInBalancer:bool = "shipOwnComponent.lock == SC.Common.OWN_SHIP_LOCK.BALANCER" (event "shipOwnComponent.evUpdateLock"))
 		(var isShipLocked:bool = "isShipInBalancer || isShipReadyForBattle")
+		(var isButtonLocked:bool = "isShipLocked || taskRerollPrice > accountGold")
+		(var isRestrictionsInfoEnabled:bool = "!_isResetMW && restrictionsEntityId != SC.Common.DH_INVALID_ENTITY_ID.VALUE")
 
 		(var resetButtonStatusText:str = "	isShipInBalancer		? 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' :
 											isShipReadyForBattle	? 'IDS_UNABLE_TO_SET_WHILE_READY_FOR_BATTLE'
@@ -426,36 +626,108 @@
 
 	(style
 		(width = 100%)
-		(backgroundColor = 0x1AFFFFFF)
-		(borderRadius = "XS")
+		(borderRadius = "S")
+		(bind minHeight "_isResetMW ? 100% : auto")
+		(bind backgroundColor "_isResetMW ? NO_COLOR : 0x1AFFFFFF")
 	)
 
 	(block
 		(style
 			(width = 100%)
 			(paddingTop = "{720:S, 1080:SXS}")
-			(paddingBottom = "{720:XS, 1080:S}")
-			(paddingLeft = "SXS")
-			(paddingRight = "SXS")
+			(paddingLeft = "M")
+			(paddingRight = "M")
+			(bind minHeight "_isResetMW ? 100% : auto")
 		)
 
-		(block
+		(hblock
 			(style
 				(width = 100%)
-				(minHeight = 41px)
+				(marginBottom = "{720:S, 1080:SXS}")
+				(align = "middle")
+			)
+
+			(hblock
+
+				(tf
+					(class $TextDefaultNM)
+					(style (alpha = "TA"))
+					(bind text "toUpper(tr('IDS_META_EVENT_TASKS_SIDE_' + poolIndex))")
+				)
+
+				(block
+					(bind visible "isRestrictionsInfoEnabled")
+					(style
+						(width = 22px)
+						(height = 22px)
+						(marginTop = -6px)
+						(marginLeft = "XS")
+						(backgroundImage = 'url:../service_kit/buttons/icon_info.png')
+					)
+
+					(controller $Tooltip
+						(renderer='MetaEventTaskFractionRestrictionsTooltip')
+						(bind enabled "isRestrictionsInfoEnabled")
+						(args
+							_restrictionEntityId = "restrictionsEntityId"
+							_poolIndex = "poolIndex"
+						)
+						(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+					)
+				)
 			)
 
 			(block
 				(style
 					(width = 100%)
-					(marginBottom = "S")
+					(align = "right")
 				)
+
+				(controller $Instance renderer='DefaultButton'
+					(bind enabled "!_isResetMW")
+					(args
+						_width = 96px
+						_size = "SIZE.SMALL"
+						_enabled = "!isButtonLocked"
+						_label = 'IDS_SHIPS_MASTERY_TRIALS_RESET_BUTTON'
+						_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+						_methods = "[
+							{
+								type: 'inputMapping.onRequest',
+								name: 'resetTasks',
+								args: { _poolIndex: poolIndex, _isBonusesBp: _isBonusesBp }
+							}
+						]"
+					)
+				)
+
+				(controller $Tooltip
+					(bind enabled "isShipLocked")
+					(renderer = 'SimpleStatusTooltip')
+					(args
+						_text = "resetButtonStatusText"
+						_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.WARNING"
+					)
+					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+				)
+			)
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(paddingBottom = "{720:XS, 1080:SXS}")
+				(bind minHeight "_isResetMW ? 100% : auto")
+			)
+
+			(block
+				(style (width = 100%))
 				(element SseTaskDescription
-					_conditionId =			"sseConditionEntity.id"
-					_isShipMasteryTask =	true
-					_isThirdLevel =			true
-					_isHeader =				true
-					_textClass =			'$TextDefaultNM'
+					_conditionId = "sseConditionEntity.id"
+					_isShipMasteryTask = true
+					_isThirdLevel = true
+					_isHeader = true
+					_textClass = '$TextDefaultNM'
 				)
 			)
 
@@ -471,53 +743,53 @@
 			)
 
 			(block
-				(style (width = 100%))
+				(style
+					(width = 100%)
+					(bind marginTop "isSingleBattle ? 0px : {720:XXS, 1080:S}")
+				)
 				(controller $Instance renderer='SseProgress'
 					(bind enabled "!isSingleBattle")
 					(args
-						_sseId =		"sseConditionEntity.id"
-						_conditionId =	"sseConditionEntity.id"
+						_sseId="sseConditionEntity.id"
+						_conditionId="sseConditionEntity.id"
 					)
 				)
 			)
 		)
 
-		(hblock
+		(element HorizontalDividerTwoPx)
+
+		(block
 			(style
 				(width = 100%)
-				(height = 24px)
-				(marginTop = "{ 720: XS, 1080: SXS }")
+				(height = "{720:28px, 1080:40px}")
 				(align = "middle")
 			)
 
-			(block
-				(style (width = 100%))
-
-				(element MetaEventCurrencyWithTooltip
-					_finalPrice = "rewardAmount"
-				)
+			(element PriceTagWithLabel
+				_priceInfo = "{ finalPrice: rewardAmount, currency: SC.Common.CURRENCIES.META_EVENT_PROGRESS_POINTS }"
+				_label = 'IDS_META_EVENT_TASK_CURRENCY_LABEL'
+				_size = "SIZE.SMALL"
 			)
+		)
+	)
+)
 
-			(block
-				(element DefaultButton
-					_width =		96px
-					_size =			"SIZE.SMALL"
-					_enabled =		"!isShipLocked"
-					_label =		'IDS_SHIPS_MASTERY_TRIALS_RESET_BUTTON'
-					_type =			"SC.Ui_styles.BUTTON_TYPE.SECONDARY"
-					_methods =		"[{ type: 'inputMapping.onRequest',	name: 'resetTasks',	args: { _poolIndex: poolIndex } }]"
-				)
+(def element MetaEventTaskFractionRestrictionsTooltip (_restrictionEntityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE", _poolIndex:number = 0)
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+	(style (width = "SHIP_RESTRICTIONS_WIDTH"))
 
-				(controller $Tooltip
-					(bind enabled "isShipLocked")
-					(renderer = 'SimpleStatusTooltip')
-					(args
-						_text =				"resetButtonStatusText"
-						_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.WARNING"
-					)
-					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
-				)
-			)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "'IDS_META_EVENT_TASKS_SIDE_TOOLTIP_TITLE_' + _poolIndex"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element ShipRestrictions
+			_restrictionsEntityId = "_restrictionEntityId"
+			_isFromTooltip = true
+			_isShipsCommaVisible = false
+			_height = "auto"
 		)
 	)
 )
@@ -535,37 +807,32 @@
 	)
 )
 
-(def element RewardNoiseAnimation (_isStatic:bool = false)
-	(class $Fullsize)
-	(style (backgroundImage = 'url:../animations/spine/meta_event/noise.skel'))
-	(controller $Spine
-		(bindcall pause init=true (bind enabled "_isStatic"))
-		(bindcall resume (bind enabled "!_isStatic"))
-	)
-)
-
 (def element MetaEventProgressStatus ()
 	(scope
 		(struct stageSize = STAGE_SIZE())
-		(var isSmallScreen:bool = "stageSize.height <= 900")
 
 		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
 
 		(struct metaEventState = PULL_META_EVENT_STATE(_component = "metaEvent"))
 		(struct metaEventProgression = PULL_META_EVENT_PROGRESSION(_component = "metaEvent"))
 
+		(var postProgressionCollection:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.POST_PROGRESSION)")
+
+		(var metaEventPostProgressionThreshold:dhComponent = "getSingleComponent(CC.metaEventPostProgressionThreshold)")
+		(var postrProgressionPoints:number = "metaEventPostProgressionThreshold.postProgressionPointsBetween ?: 0" (event "metaEventPostProgressionThreshold.evChanged"))
+		(var postProgressionPointsTillNext:number = "postrProgressionPoints ? postrProgressionPoints - (metaEventProgression.progressPoints - metaEventProgression.maxPoints) % postrProgressionPoints : 0")
+		(var isPostProgressionPointsVisible:bool = "metaEventProgression.isCompleted && !metaEventState.isFinalStatsTimeReached && postProgressionCollection.length > 0")
+
 		(var participatedText:str = "subst('IDS_META_EVENT_PROGRESS_STATUS_SEVERAL_STEPS_COMPLETED', [], {_count: metaEventProgression.currentThresholdId}, metaEventProgression.currentThresholdId)")
 		(var statusText:str = "	metaEventProgression.isCompleted		? 'IDS_META_EVENT_PROGRESS_STATUS_EARLY_DONE' :
 								metaEventState.isFinalStatsTimeReached	? metaEventProgression.isParticipated	? participatedText
 																												: 'IDS_META_EVENT_PROGRESS_STATUS_NOT_PARTICIPATED'
 																		: 'IDS_META_EVENT_PROGRESS_TILL_NEXT_LEVEL'")
+
 		(var isPriceTagVisible:bool = "metaEventState.isActive && !metaEventProgression.isCompleted")
 	)
 
-	(style
-		(width = 100%)
-		(bind flow "isSmallScreen ? horizontal : vertical")
-	)
+	(style (width = 100%))
 
 	(tf
 		(class $TextDefaultBold20NM)
@@ -578,6 +845,8 @@
 	)
 
 	(hblock
+		(bind visible "!metaEventState.isFinalStatsTimeReached")
+
 		(tf
 			(class $TextDefault18NM)
 			(style
@@ -592,11 +861,26 @@
 				(bind enabled "isPriceTagVisible")
 				(args
 					_priceInfo = "{
-									finalPrice: metaEventProgression.pointsTillNext,
-									currency: SC.Common.CURRENCIES.META_EVENT_PROGRESS_POINTS
-								}"
+						finalPrice: metaEventProgression.pointsTillNext,
+						currency: SC.Common.CURRENCIES.META_EVENT_PROGRESS_POINTS
+					}"
 					_size = "SIZE.MEDIUM"
 				)
+			)
+		)
+	)
+
+	(block
+		(style (bind marginTop "isPostProgressionPointsVisible ? S : 0px"))
+		(controller $Instance renderer='PriceTagWithLabel'
+			(bind enabled "isPostProgressionPointsVisible")
+			(args
+				_label = 'IDS_META_EVENT_POST_PROGRESS_TILL_NEXT_LEVEL'
+				_priceInfo = "{
+					finalPrice: postProgressionPointsTillNext,
+					currency: SC.Common.CURRENCIES.META_EVENT_PROGRESS_POINTS
+				}"
+				_size = "SIZE.MEDIUM"
 			)
 		)
 	)
@@ -606,8 +890,6 @@
 	(scope
 		(event evCarouselScrollValueChanged)
 		(event evCarouselBoundsChanged)
-		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
-		(var pinnedThresholdId:number = "metaEvent.pinnedThresholdId" (event "metaEvent.evPinnedThresholdIdChanged"))
 
 		(var scrollPosition:number = 0)
 		(var carouselWidth:number = 0)
@@ -630,21 +912,28 @@
 
 (def element MetaEventCarouselItemFixed (_carouselWidth:number=0, _scrollPosition:number=0)
 	(scope
-		(var metaEventFinalCollection:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.FINAL)")
-		(var mid:number = "(_carouselWidth + _scrollPosition) / WT_REWARD_SIZE")
-		(var minThresholdToPin:number = "round(mid)")
+		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
+		(var pinnedThresholdId:number = "metaEvent.pinnedThresholdId" (event "metaEvent.evChanged"))
+		(var pinnedThresholdEntity:dhEntity = "getEntity(pinnedThresholdId)")
+
+		(var metaEventThresholdCollection:dhCollection = "getCollection(CC.metaEventThreshold)")
+
+		(var mid:number = "(_carouselWidth + _scrollPosition) / (WT_REWARD_SIZE + XXS)")
+		(var minThresholdToPin:number = "min(ceil(mid), metaEventThresholdCollection.length - 1)")
 	)
+
 	(bindcall externalCall
 		"'direct.action'"
 		"['updatePinnedMetaEventThreshold', {minThresholdToPin: minThresholdToPin-1}]"
-		init=true watch=false
+		init=true
+		watch=false
+		on='addedToStage'
 		(bind trigger "minThresholdToPin")
 	)
 
 	(element MetaEventRewardsCarouselItem
-		_metaEventProgressEntity = "metaEventFinalCollection.firstEntity"
-		_isAchievement = true
-		_text = 'IDS_ACHIEVEMENT_TYPE_COMMON'
+		_metaEventProgressEntity = "pinnedThresholdEntity"
+		_withTooltip = true
 	)
 )
 
@@ -655,15 +944,24 @@
 		(event evForceScrollToIndex)
 
 		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
-		(struct metaEventProgression = PULL_META_EVENT_PROGRESSION(_component = "metaEvent"))
+		(var progressPoints:number = "metaEvent.progressPoints" (event "metaEvent.evProgressPointsChanged"))
+
+		(var mainProgression:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.MAIN_PROGRESSION)")
+		(var currentThresholdEntity:dhEntity = "getCollectionByPath(CC.metaEventThreshold, 'active').firstEntity")
+		(var currentThresholdComponent:dhComponent = "currentThresholdEntity.metaEventThreshold")
+		(var currentThresholdId:number = "currentThresholdComponent.thresholdId ?: 0" (event "currentThresholdComponent.evChanged"))
+
+		(var achievementCollection:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.FINAL)")
+
+		(var postProgressionCollection:dhCollection = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.POST_PROGRESSION)")
 
 		
-		(var thresholdToScrollTo:number = "clamp(metaEventProgression.currentThresholdId - META_EVENT_THRESHOLDS_TO_SHOW_BEFORE_CURRENT_LEVEL, 1, metaEventProgression.mainProgression.length)")
+		(var thresholdToScrollTo:number = "clamp(currentThresholdId - META_EVENT_THRESHOLDS_TO_SHOW_BEFORE_CURRENT_LEVEL, 1, mainProgression.length)")
 		(var indexToScrollTo:number = "thresholdToScrollTo - 1")
 	)
 
 	(dispatch evScrollToIndex args="{value: indexToScrollTo}" on='addedToStage')
-	(dispatch evScrollToIndex args="{value: indexToScrollTo}" (bind trigger "metaEventProgression.progressPoints"))
+	(dispatch evScrollToIndex args="{value: indexToScrollTo}" watch=false (bind trigger "progressPoints"))
 	(dispatch 'evCarouselBoundsChanged' dir="EventDirection.UP" args="{bounds: $globalLayoutBounds}" (event "$evLayoutBoundsChanged"))
 
 	(style
@@ -671,12 +969,11 @@
 		(height = "{720:144px, 1080:148px}")
 	)
 
-
 	(scrollArea
 		(class $Fullsize)
 
 		(macro DEFAULT_HORIZONTAL_SCROLL_PARAMS
-			_singleStep = "WT_REWARD_SIZE"
+			_singleStep = "META_EVENT_REWARD_SIZE"
 			_wheelScrollSpeed = "0.7"
 			_wheelScrollAcceleration = "0.8"
 			_valueChangedEvent = "'evCarouselScrollValueChanged'"
@@ -690,76 +987,55 @@
 				(width = 100%)
 				(height = "{720:144px, 1080:148px}")
 				(flow = "horizontal")
-				(gap = "XXS")
+				(hgap = "XXS")
 			)
 
-			(controller $DynamicRepeat renderer='MetaEventRewardsCarouselItem' name='MetaEventRewardsCarouselItem'
-				(bind items "metaEventProgression.mainProgression")
-				(args
-					_metaEventProgressEntity = "$item"
-					_withTooltip = true
+
+			(hblock
+				(style
+					(height = "META_EVENT_REWARD_SIZE")
+					(hgap = "XXS")
 				)
-				(bind itemOffset "META_EVENT_REWARD_SIZE")
-				(bind itemWidth "META_EVENT_REWARD_SIZE")
+				(controller $DynamicRepeat renderer='MetaEventRewardsCarouselItem' name='MetaEventRewardsCarouselItem'
+					(bind count "mainProgression.length")
+					(args
+						_metaEventProgressEntity = "mainProgression[$index]"
+						_withTooltip = true
+						_isAnimEnabled = false
+					)
+					(bind itemOffset "META_EVENT_REWARD_SIZE")
+					(bind itemWidth "META_EVENT_REWARD_SIZE")
+				)
+			)
+
+			(hblock
+				(bind visible "postProgressionCollection.length")
+				(style
+					(height = "META_EVENT_REWARD_SIZE")
+					(hgap = "XXS")
+				)
+				(controller $DynamicRepeat renderer='MetaEventRewardsCarouselItem' name='MetaEventRewardsCarouselItem'
+					(bind enabled "postProgressionCollection.length")
+					(bind count "achievementCollection.length")
+					(args
+						_metaEventProgressEntity = "achievementCollection[$index]"
+						_withTooltip = true
+						_isAnimEnabled = false
+					)
+					(bind itemOffset "META_EVENT_REWARD_SIZE")
+					(bind itemWidth "META_EVENT_REWARD_SIZE")
+				)
 			)
 		)
 		(bindcall scrollTo index="$event.value" (event "evScrollToIndex"))
 	)
 )
 
-(def element MetaEventRewardsContainerTooltip (_rewards:array = [], _rewardsState:array = [])
+(def element MetaEventRewardView (_observableRewardEntityId:number = 0)
 	(scope
-		(var isAnyRewardClaimed:bool = "isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, _rewardsState)")
-		(var text:str = "isAnyRewardClaimed	? 'IDS_REWARD_RECEIVED'
-											: 'IDS_META_EVENT_REWARD_CHOICE_TOOLTIP_STATUS_NOT_CLAIMED'")
-		(var unifiedStatus:str = "isAnyRewardClaimed	? SC.Ui_styles.UNIFIED_STATUS.CHECK
-														: SC.Ui_styles.UNIFIED_STATUS.INFO")
-	)
-	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
-
-	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
-
-	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
-		(element TooltipSystemHeaderSubheaderText
-			_headerText = 'IDS_META_EVENT_REWARD_CHOICE_TOOLTIP_TITLE'
-		)
-		(element TooltipSystemHorizontalDivider)
-
-		(element TooltipSystemStatusLine
-			_unifiedStatus = "unifiedStatus"
-			_text = "text"
-		)
-		(element TooltipSystemHorizontalDivider)
-
-		(hblock
-			(style
-				(width = 100%)
-				(gap = "S")
-			)
-			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
-
-			(controller $Repeat renderer='MetaEventRewardItemAdapter'
-				(bind count "_rewards.length")
-				(args
-					_rewards = "_rewards"
-					_isUnavailable = "_rewardsState[$index] == SC.Common.META_EVENT_REWARD_STATE.UNAVAILABLE"
-					_isReceivedStatic = "_rewardsState[$index] == SC.Common.META_EVENT_REWARD_STATE.CLAIMED"
-					_isBattlePassSmallIconView = true
-				)
-			)
-		)
-	)
-)
-
-(def element MetaEventRewardView (_metaEventProgressEntityId:number = 0)
-	(scope
-		(var metaEventThreshold:dhComponent = "getEntity(_metaEventProgressEntityId).metaEventThreshold")
-		(var rewardEntity:dhEntity = "getEntity(metaEventThreshold.rewards[0])")
-		(var rewardComponent:dhComponent = "rewardEntity.rewardComponent")
+		(var rewardComponent:dhComponent = "getEntity(_observableRewardEntityId).rewardComponent")
 		(var rewardType:str = "rewardComponent.type" (event "rewardComponent.evUpdate"))
-		(var isMultipleRewardChoiceView:bool = "metaEventThreshold.rewards.length > 1" (event "metaEventThreshold.evChanged"))
-		(var renderer:str = "	isMultipleRewardChoiceView				? 'MetaEventRewardViewMultiple' :
-								rewardType in META_EVENT_REWARD_ELEMENT	? META_EVENT_REWARD_ELEMENT[rewardType]
+		(var renderer:str = "rewardType in META_EVENT_REWARD_ELEMENT	? META_EVENT_REWARD_ELEMENT[rewardType]
 																		: 'MetaEventRewardSimpleView'")
 	)
 	(style (alpha = 0.7))
@@ -767,22 +1043,41 @@
 	(controller $Instance
 		(bind renderer "renderer")
 		(args
-			_rewardEntityId = "rewardEntity.id"
+			_rewardEntityId = "_observableRewardEntityId"
 		)
 	)
 )
 
-(def element MetaEventRewardViewMultiple ()
-	(element RewardStylizedView
-		_imagePath = 'url:../events/meta_event/multiple_reward.png'
+(def element MetaEventRewardViewCrew (_rewardEntityId:number = 0)
+	(scope
+		(var rewardComponent:dhComponent = "getEntity(_rewardEntityId).rewardComponent")
+		(var data:dict = "{crewHistoryId: rewardComponent.params.primaryKey}")
+	)
+
+	(element RewardCrewWithBackView
+		_data = "data"
 		_size = "SC.Ui_styles.SIZE.EXTRA_LARGE"
+		_isCategoryStereotype = false
 	)
 )
 
-(def element MetaEventRewardViewCrew (_rewardEntityId:number = 0)
-	(element RewardStylizedView
-		_imagePath = 'url:../events/meta_event/crew_reward.png'
-		_size = "SC.Ui_styles.SIZE.EXTRA_LARGE"
+(def element MetaEventRewardViewAchievement (_rewardEntityId:number = 0)
+	(scope
+		(var rewardComponent:dhComponent = "getEntity(_rewardEntityId).rewardComponent")
+		(var id:number = "rewardComponent.id")
+
+		(var achievementEntity:dhEntity =	"getPrimaryEntity(CC.achievement, id)")
+		(var achievementInfo:dhComponent =	"achievementEntity.achievementInfo")
+		(var achievementName:str =			"achievementInfo.name ?: ''")
+
+		(var achievementImageUrl:str =		"achievementName ? 'url:../reward_icons/big/achievements/icon_achievement_' + achievementName + '.png' : ''")
+	)
+
+	(style
+		(width = 400px)
+		(height = 400px)
+		(bind backgroundImage "achievementImageUrl")
+		(backgroundSize = "fill")
 	)
 )
 
@@ -817,13 +1112,29 @@
 		(var ecoBoostComponent:dhComponent = "ecoBoostEntity.ecoBoost")
 		(var ecoBoostName:str = "ecoBoostComponent.name")
 
+		
+		(var isLukomoryeCamouflage:bool = "rewardComponent.subtype == SC.Ui_common.REWARD_EXTERIOR_TYPE.CAMOUFLAGE")
+
 		(var imagePath:str = "	ecoBoostEntity	? rewardComponent.subtype == 'Multiboost'	? 'url:../reward_icons/big/multiboost.png'
 																							: 'url:../reward_icons/big/' + ecoBoostName + '.png' :
-								exteriorEntity	? 'url:../reward_icons/big/exteriors/' + exteriorName + '.png' :
+								exteriorEntity	? isLukomoryeCamouflage						? 'url:../events/meta_event/camouflage/' + exteriorName + '.png'
+																							: 'url:../reward_icons/big/exteriors/' + exteriorName + '.png' :
 								signalEntity	? 'url:../reward_icons/big/' + signalName + '.png'
 												: ''")
+
+		(var rewardRenderer:str = "isLukomoryeCamouflage ? 'MetaEventRewardCamouflage' : 'MetaEventRewardExteriorCommon'")
 	)
 
+	(controller $Instance
+		(bind enabled "rewardRenderer")
+		(bind renderer "rewardRenderer")
+		(args
+			_imagePath = "imagePath"
+		)
+	)
+)
+
+(def element MetaEventRewardExteriorCommon (_imagePath:str = '')
 	(style
 		(width = 400px)
 		(height = 400px)
@@ -836,7 +1147,16 @@
 			(width = 320px)
 			(height = 320px)
 			(backgroundSize = "cover")
-			(bind backgroundImage "imagePath")
+			(bind backgroundImage "_imagePath")
 		)
+	)
+)
+
+(def element MetaEventRewardCamouflage (_imagePath:str = '')
+	(style
+		(width = 400px)
+		(height = 400px)
+		(backgroundSize = "cover")
+		(bind backgroundImage "_imagePath")
 	)
 )

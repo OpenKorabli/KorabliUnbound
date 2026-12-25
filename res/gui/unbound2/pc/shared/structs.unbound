@@ -8,15 +8,15 @@
 
 
 
-(def struct PULL_PRICE (_entityId:str, _actionId:number)
+(def struct PULL_PRICE (_entityId:str, _actionId:number, _currency:str = '')
 	(var priceComponent:dhComponent = "getPrimaryComponent(CC.priceComponent, _entityId + '_' + toString(_actionId))")
-	(var info:dict = "{	currency: 			priceComponent.currency			?: '',
-						basePrice: 			priceComponent.basePrice		?: 0,
-						finalPrice: 		priceComponent.finalPrice		?: 0,
-						discountPercent: 	priceComponent.discountPercent	?: 0,
-						type: 				priceComponent.type				?: 0,
-						till: 				priceComponent.till				?: 0,
-						isPrivate: 			priceComponent.isPrivate }" (event "priceComponent.evChanged"))
+	(var info:dict = "{	currency:			(_currency ?: priceComponent.currency)	?: '',
+						basePrice:			priceComponent.basePrice				?: 0,
+						finalPrice:			priceComponent.finalPrice				?: 0,
+						discountPercent:	priceComponent.discountPercent			?: 0,
+						type:				priceComponent.type						?: 0,
+						till:				priceComponent.till						?: 0,
+						isPrivate:			priceComponent.isPrivate }" (event "priceComponent.evChanged"))
 )
 
 (def struct PULL_PRICE_WITH_REFUND_OPERATIONS (_entityId:str, _actionId:number)
@@ -51,10 +51,20 @@
 	(var value:number = "isIn(_tipId, _validValues) ? _tipId : SC.Context_guiding_tip.TIP_TYPE.NONE")
 )
 
+(def struct PULL_COMPARED_SHIP_TAB_ID (_id:number, _index:number=null)
+	
+	(var tabId:number = "_id * SC.Ui_common.COMPARED_SHIP_CONSTANT.LAYOUT_INDEX_MULTIPLIER + (_index?:0)")
+)
+
 (def struct PULL_OWN_SHIP (_playerShipId:number)
 	(var shipEntity:gfx = "$datahub.getPrimaryEntity(CC.ownShip, _playerShipId)")
 	(var shipComponent:gfx = "shipEntity.ship")
 	(var ownShipComponent:gfx = "shipEntity.ownShip")
+)
+
+(def struct PULL_CURRENT_TOP_WINDOW_NAME ()
+	(var windowManager:dhComponent =	"getSingleComponent(CC.windowManager)")
+	(var name:str =						"windowManager.topWindowNodeName"		(event "windowManager.evTopWindowNodeNameChanged"))
 )
 
 (def struct GET_COMMAND (_commandName:str, _binding:number=0)
@@ -136,14 +146,6 @@
 	(var isActive:bool = "startTime - daylightshift <= serverTime && serverTime <= finishTime - daylightshift")
 )
 
-(def struct PULL_CURRENT_CLAN_BATTLE_PRIME_TIME ()
-	(var primeTimesChosenCollection:gfx = "$datahub.getCollection(CC.clanBattlePrimeTime).getChildByPath('chosen')")
-	(var chosenPrimeTimeEntity:gfx = "primeTimesChosenCollection.items[0]" (event "primeTimesChosenCollection.evUpdated"))
-	(var primeTimesFixedCollection:gfx = "$datahub.getCollection(CC.clanBattlePrimeTime).getChildByPath('fixed')")
-	(var fixedPrimeTimeEntity:gfx = "primeTimesFixedCollection.items[0]" (event "primeTimesFixedCollection.evUpdated"))
-	(var currentPrimeTimeEntity:gfx = "fixedPrimeTimeEntity ?: chosenPrimeTimeEntity")
-)
-
 (def struct GET_PREF_BOOL (_option:expression)
 	(var preferenceComponent:dhComponent = "getPrimaryEntity(CC.preference, _option).preference")
 	(var value:bool = "toBool(preferenceComponent.value)" (event "preferenceComponent.evValueChanged"))
@@ -178,13 +180,14 @@
 	(var alpha:number = "_alphaBannerVariants[state]")
 )
 
-(def struct SSE_TASKS_STATUS_FLAGS (_sseOpenEnded:dhComponent, _sseCorePersistent:dhComponent, _sseCore:dhComponent, _isManualRewardClaim:bool=false, _sseGlobal:dhComponent=null)
-	(var isPostBattle:bool =	"toBool(_sseCorePersistent)")
-	(var isDone:bool =			"isPostBattle	? _sseCorePersistent.isDone		: _sseCore.isDone"		(event "_sseCore.evChanged"))
-	(var isFailed:bool =		"isPostBattle	? false							: _sseCore.isFailed"	(event "_sseCore.evChanged"))
-	(var isLocked:bool =		"isPostBattle	? false							: _sseCore.isLocked"	(event "_sseCore.evChanged"))
-	(var isClaimed:bool =		"isPostBattle	? _sseCorePersistent.isClaimed	: _sseCore.isClaimed"	(event "_sseCore.evChanged") (event "_sseCorePersistent.evIsClaimedChanged"))
-	(var isFeatured:bool =		"isPostBattle	? _sseCorePersistent.isFeatured	: _sseCore.isFeatured"	(event "_sseCore.evChanged"))
+(def struct SSE_TASKS_STATUS_FLAGS (_sseOpenEnded:dhComponent, _sseCorePersistent:dhComponent, _sseCore:dhComponent, _isManualRewardClaim:bool=false, _sseGlobal:dhComponent=null, _isPinnedForBattle:bool=false)
+	(var hasCorePersistent:bool =	"toBool(_sseCorePersistent)")
+	(var isPostBattle:bool =	"hasCorePersistent || _isPinnedForBattle")
+	(var isDone:bool =			"hasCorePersistent	? _sseCorePersistent.isDone		: _sseCore.isDone"		(event "_sseCore.evChanged"))
+	(var isFailed:bool =		"_sseCore.isFailed"	(event "_sseCore.evChanged"))
+	(var isLocked:bool =		"isPostBattle	? false								: _sseCore.isLocked"	(event "_sseCore.evChanged"))
+	(var isClaimed:bool =		"hasCorePersistent	? _sseCorePersistent.isClaimed	: _sseCore.isClaimed"	(event "_sseCore.evChanged") (event "_sseCorePersistent.evIsClaimedChanged"))
+	(var isFeatured:bool =		"hasCorePersistent	? _sseCorePersistent.isFeatured	: _sseCore.isFeatured"	(event "_sseCore.evChanged"))
 	(var isGlobalSse:bool = 	"toBool(_sseGlobal)")
 
 	(var isRewarded:bool =		"_sseOpenEnded.isRewarded" (event "_sseOpenEnded.evChanged"))
@@ -282,36 +285,53 @@
 	(var conditions:dhComponent = "conditionEntity.sseConditions")
 )
 
-(def struct GET_MOTIVATOR_NQ_INFO (_questId:number = 0)
-	(var entity:dhEntity = "getEntity(_questId)")
+(def struct GET_MOTIVATOR_NQ_INFO (_questEntityId:number = 0)
+	(var entity:dhEntity = "getEntity(_questEntityId)")
 	(var component:dhComponent = "entity.newbieQuest")
 	(var text:str = "component.title" (event "component.evChanged"))
+	(var configID:str = "component.configID" (event "component.evChanged"))
 	(var hasHint:bool = "toBool(component.guidingTipId)" (event "component.evChanged"))
+	(var isSingleBattle:bool = "component.isSingleBattle" (event "component.evChanged"))
 
-	(var sseCore:dhComponent = "entity.sseCore")
-	(var isPinnedTask:bool = "toBool(sseCore.pinnedAt)" (event "sseCore.evChanged"))
+	(var isDefaultType:bool = "component.configType == SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT" (event "component.evChanged"))
+	(var config:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, configID)")
+	(var configTitle:str = "config.title" (event "config.evChanged"))
+
+	(var sseCore:dhEntity = "getPrimaryEntity(CC.sseCore, component.id)")
+	(var isPinnedTask:bool = "toBool(sseCore.sseCore.pinnedAt)" (event "sseCore.sseCore.evPinnedAtChanged"))
+
+	(var progressMax:number = "sseCore.progress.max" (event "sseCore.progress.evMaxChanged"))
+	(var isProgressBarVisible:bool = "!isSingleBattle && !hasHint && progressMax > 1")
 )
 
-(def struct GET_NQ_PROGRESSION_COMPLETION_INFO ()
-	(var progression:dhComponent = "getSingleComponent(CC.newbieQuestsProgression)")
-	(var isCompleted:bool = "progression.isCompleted" (event "progression.evChanged"))
-	(var isFinalRewardClaimed:bool = "progression.isFinalRewardClaimed" (event "progression.evChanged"))
+(def struct GET_NQ_WINDOW_INFO (_configID:str = '')
+	(var newbieQuestsConfig:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, _configID)")
+	(var isCompleted:bool = "newbieQuestsConfig.isCompleted" (event "newbieQuestsConfig.evChanged"))
+	(var isFinalRewardClaimed:bool = "newbieQuestsConfig.isFinalRewardClaimed" (event "newbieQuestsConfig.evChanged"))
+	(var isDefault:bool = "newbieQuestsConfig.type == SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT" (event "newbieQuestsConfig.evChanged"))
+	(var title:str = "newbieQuestsConfig.title" (event "newbieQuestsConfig.evChanged"))
+	(var titleDone:str = "newbieQuestsConfig.titleDone ?: ''" (event "newbieQuestsConfig.evChanged"))
+	(var description:str = "newbieQuestsConfig.description" (event "newbieQuestsConfig.evChanged"))
+	(var descriptionDone:str = "newbieQuestsConfig.descriptionDone ?: ''" (event "newbieQuestsConfig.evChanged"))
+	(var background:str = "newbieQuestsConfig.background" (event "newbieQuestsConfig.evChanged"))
 )
 
-(def struct GET_NQ_THRESHOLDS_INFO ()
-	(var progression:dhComponent = "getSingleComponent(CC.newbieQuestsProgression)")
-	(var completedThresholds:number = "progression.completedThresholds" (event "progression.evChanged"))
-	(var isCompleted:bool = "progression.isCompleted" (event "progression.evChanged"))
-	(var newbieQuestsThresholdCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsThreshold, 'sorted')")
+(def struct GET_NQ_THRESHOLDS_INFO (_configID:str = '')
+	(var newbieQuestsConfig:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, _configID)")
+	(var title:str = "newbieQuestsConfig.title" (event "newbieQuestsConfig.evChanged"))
+	(var completedThresholds:number = "newbieQuestsConfig.completedThresholds" (event "newbieQuestsConfig.evChanged"))
+	(var isCompleted:bool = "newbieQuestsConfig.isCompleted" (event "newbieQuestsConfig.evChanged"))
+	(var newbieQuestsThresholdCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsThreshold, 'byConfigID.' + _configID)")
 	(var thresholdCollectionLen:number = "newbieQuestsThresholdCollection.length")
-	(var currentThresholdEntity:dhEntity = "!isCompleted ? newbieQuestsThresholdCollection.getEntityAtIndex(completedThresholds) : null")
+	(var currentThresholdEntity:dhEntity = "!isCompleted	? newbieQuestsThresholdCollection.getEntityAtIndex(completedThresholds)
+															: newbieQuestsThresholdCollection.getEntityAtIndex(thresholdCollectionLen - 1)")
 	(var currentThreshold:dhComponent = "currentThresholdEntity.newbieQuestsThreshold")
 	(var currentValue:number = "currentThreshold.currentValue ?: 0" (event "currentThreshold.evChanged"))
 	(var maxValue:number = "currentThreshold.maxValue ?: 0" (event "currentThreshold.evChanged"))
 )
 
-(def struct GET_NQ_FINAL_REWARD_TYPE ()
-	(var thresholdCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsThreshold, 'sorted')")
+(def struct GET_NQ_FINAL_REWARD_TYPE (_configID:str = '')
+	(var thresholdCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsThreshold, 'byConfigID.' + _configID)")
 	(var finalThresholdEntity:dhEntity = "thresholdCollection.getEntityAtIndex(thresholdCollection.length - 1)")
 	(var firstRewardEntity:dhEntity = "getEntity(finalThresholdEntity.newbieQuestsThreshold.rewards[0])")
 	(var isSingleReward:bool = "finalThresholdEntity.newbieQuestsThreshold.rewards.length == 1")
@@ -327,8 +347,8 @@
 	(var progressMax:number = "progressComponent.max" (event "progressComponent.evChanged") (event "progressComponent.evMaxChanged"))
 	(var taskConditions:array = "sseTaskComponent.conditions" (event "sseTaskComponent.evChanged"))
 
-	(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : -1)")
-	(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory" (event "sseConditionEntity.sseConditions.evUpdate"))
+	(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : SC.Common.DH_INVALID_ENTITY_ID.VALUE)")
+	(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
 
 	(var isGlobalSse:bool =		"sseEntity.hasComponent(CC.sseGlobal)")
 	(var isEpic:bool =			"sseEntity.hasComponent(CC.sseEpic)")
@@ -350,8 +370,14 @@
 
 (def struct GET_NQ_TYPE_ICON (_nqEntityId:number = 0)
 	(var nqEntity:dhEntity = "getEntity(_nqEntityId)")
-	(var isBattleNewbieQuest:bool = "nqEntity.newbieQuest.isBattleNewbieQuest" (event "nqEntity.newbieQuest.evChanged"))
-	(var iconType:str = "isBattleNewbieQuest ? NEWBIE_QUEST_TYPE_ICON.BATTLE : NEWBIE_QUEST_TYPE_ICON.PREPARATION")
+	(var isDefaultType:bool = "nqEntity.newbieQuest.configType == SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT" (event "nqEntity.newbieQuest.evChanged"))
+	(var isBattle:bool = "nqEntity.newbieQuest.isBattleCondition" (event "nqEntity.newbieQuest.evChanged"))
+	(var isGlobal:bool = "nqEntity.newbieQuest.isGlobal" (event "nqEntity.newbieQuest.evChanged"))
+	(var isDone:bool = "nqEntity.newbieQuest.isDone" (event "nqEntity.newbieQuest.evChanged"))
+	(var iconType:str = "isDefaultType	? isBattle	? NEWBIE_QUEST_TYPE_ICON.BATTLE
+													: NEWBIE_QUEST_TYPE_ICON.PREPARATION
+										: isGlobal	? SSE_TYPE_ICON.GLOBAL
+													: SSE_TYPE_ICON.TASK")
 )
 
 (def struct GET_TEAM_NAME (_isParticipants:bool=false)
@@ -397,7 +423,7 @@
 
 (def struct VISIBLE_DRUM_FIRE_MODE_SLOT (_equipmentSlotComponentId:number)
 	(var selectedShipInfoEntity:dhEntity = "getSingleEntity(CC.selectedShipInfo)")
-	(var shipTTX:dhStruct = "selectedShipInfoEntity.selectedShipInfo.shipTTX" (event "selectedShipInfoEntity.selectedShipInfo.evChanged"))
+	(var shipTTX:dhStruct = "selectedShipInfoEntity.selectedShipInfo.shipTTX" (event "selectedShipInfoEntity.selectedShipInfo.evChanged")) 
 	(var isSwitchableDrum:bool = "shipTTX.artillery.drumFireMode.isSwitchable.value")
 	(var showSlot:bool = "_equipmentSlotComponentId != SC.Ships.SHIP_INFO_WEAPON_TYPE.VALUE_TO_NAME[SC.Ships.SHIP_INFO_WEAPON_TYPE.FIRE_MODE] || isSwitchableDrum")
 )
@@ -446,12 +472,15 @@
 	(var marker:dhComponent = 	"entity.contentMarker")
 	(var markerType:number =	"marker.type"		(event "marker.evChanged"))
 	(var markerCounter:number =	"marker.count"		(event "marker.evChanged"))
-	(var messageIDS:str =		"marker.messageIDS"	(event "marker.evChanged"))
 	(var isVisible:bool =		"markerType != SC.Ui_common.CONTENT_MARKER_TYPE.NONE")
 )
 
 (def struct CORRECT_REWARD_RESOURCE_SUBNAME (_subtype:str)
 	(var value:str = "'_premium' in _subtype && _subtype != 'ship_premium' ? 'mk_premium' : _subtype")
+)
+
+(def struct PULL_BETTING_INFO (_betName:str)
+	(var title:str = "'IDS_BETTING_TYPE_' + _betName")
 )
 
 (def struct PULL_STORAGE_INFO (_primaryKey:str)
@@ -497,6 +526,7 @@
 	(var fragsCount:number = "avatarComponent.frags" (event "avatarComponent.evFragsChanged"))
 	(var assistsCount:number = "avatarComponent.assistFrags" (event "avatarComponent.evAssistFragsChanged"))
 	(var masteryRank:number = "avatarComponent.masteryRank")
+	(var masteryTier:number = "avatarComponent.masteryTier")
 
 	(var isAlive:bool = "_avatarEntity.health.isAlive" (event "_avatarEntity.health.evIsAliveChanged"))
 	(var playerEntityDbId:number = "_avatarEntity.accountSimple.dbId")
@@ -550,4 +580,18 @@
 	(var value:number = "	(_scenarioObjectViewComponent.view >> (SCENARIO_OBJECT_VIEW_SIZE * _relationComponent.value)) & ((1 << SCENARIO_OBJECT_VIEW_SIZE) - 1)"
 							(event "_relationComponent.evChanged") (event "_scenarioObjectViewComponent.evViewChanged"))
 
+)
+
+(def struct CONTINUOUS_BATTLE_ENTER_SCOPE (_battleType:str, _accountLevel:number, _canRespawn:bool=false)
+	(var continuousBattleEnterComponent:dhComponent = "getSingleComponent(CC.continuousBattleEnter)")
+	(var warningsMask:number = "continuousBattleEnterComponent.warningsMask" (event "continuousBattleEnterComponent.evChanged"))
+
+	(var isContinuousBattleEnterAvailable:bool = "	_accountLevel >= SC.Common.ACCOUNT_LEVEL.BATTLE_BONUSES &&
+													getSingleEntity(CC.division) == null &&
+													getSingleEntity(CC.balancerInfo) == null &&
+													!_canRespawn &&
+													!(warningsMask & SC.Common.CONTINUOUS_BATTLE_ENTER_WARNING_FLAG.BATTLE_TYPE) &&
+													!(warningsMask & SC.Common.CONTINUOUS_BATTLE_ENTER_WARNING_FLAG.BATTLE_SHIP) &&
+													!(warningsMask & SC.Common.CONTINUOUS_BATTLE_ENTER_WARNING_FLAG.RESTRICTED_SHIP) &&
+													!isIn(_battleType, [SC.Common.BATTLE_TYPES.CLAN_BATTLE, SC.Common.BATTLE_TYPES.TRAINING_BATTLE, SC.Common.BATTLE_TYPES.TOURNAMENT_BATTLE])")
 )

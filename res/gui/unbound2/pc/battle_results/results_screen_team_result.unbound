@@ -1,3 +1,9 @@
+(def constant CT_NOMINATION_BG "{
+	SC.Result_screen.PLAYER_NOMINATION_TIERS.GOLD: {redMultiplier: 0, greenMultiplier: 0, blueMultiplier: 0, redOffset: 255, greenOffset: 204, blueOffset: 102, alphaMultiplier: 1},
+	SC.Result_screen.PLAYER_NOMINATION_TIERS.SILVER: {redMultiplier: 0, greenMultiplier: 0, blueMultiplier: 0, redOffset: 140, greenOffset: 159, blueOffset: 190, alphaMultiplier: 0.6},
+	SC.Result_screen.PLAYER_NOMINATION_TIERS.BRONZE: {redMultiplier: 0, greenMultiplier: 0, blueMultiplier: 0, redOffset: 173, greenOffset: 106, blueOffset: 83, alphaMultiplier: 0.4}
+}")
+
 (def element TeamResultSection ()
 	(scope
 		(event evAddedToStage)
@@ -7,11 +13,13 @@
 		(var battleResultsStructuredEntity:dhEntity =		"getSingleEntity(CC.battleResultsStructured)")
 		(var battleResultsStructuredComponent:dhComponent =	"battleResultsStructuredEntity.battleResultsStructured")
 		(var battleResultsDataComponent:dhComponent =		"battleResultsStructuredEntity.dataComponent")
+		(var battleResultsComponent:dhComponent = 			"battleResultsStructuredEntity.battleResultsComponent")
 
 		(var data:dict =			"battleResultsDataComponent.data ?: {}"		(event "battleResultsDataComponent.evDataChanged"))
 		(var gameData:dict =		"data.game_data")
 		(var personal:dict =		"data.personal")
 		(var teamResults:dict =		"data.team_results")
+		(var nominations:array =		"battleResultsStructuredComponent.nominations")
 
 		(var deathmatchParticipants:array = "battleResultsStructuredComponent.deathmatchParticipants")
 
@@ -60,6 +68,10 @@
 	)
 
 	(block
+		(style
+			(width = {1280: 1262px, 1920: 1624px})
+			(height = { 720: 600px, 1080: 750px })
+		)
 		(controller $Instance renderer='RealTeamResultSection'
 			(bind enabled "isContentShown")
 			(args
@@ -67,6 +79,8 @@
 				_gameData =			"gameData"
 				_personal =			"personal"
 				_resultPlayers = 	"deathmatchParticipants"
+				_players = 			"battleResultsComponent.players"
+				_nominations =		"nominations"
 			)
 		)
 	)
@@ -82,8 +96,9 @@
 	)
 )
 
-(def element RealTeamResultSection (_teamResults:dict, _gameData:dict, _personal:dict, _resultPlayers:array)
+(def element RealTeamResultSection (_teamResults:dict, _gameData:dict, _personal:dict, _resultPlayers:array, _players:dict, _nominations:array)
 	(scope
+		(event evShowNominationsDelayed)
 		(macro PBS_LOADING_ANIMATION_SCOPE)
 
 		(struct serverTime = SERVER_TIME())
@@ -93,31 +108,195 @@
 		(var complaintsAvailable:bool = "!isExpired")
 
 		(var isDeathmatch:bool = "_gameData.game_mode == SC.Battle.GAME_MODE.DEATHMATCH")
+
+		(var isNominationShown:bool = false watch=false)
+		(bind isNominationShown true init=false (event "evShowNominationsDelayed"))
 	)
+	(dispatch evShowNominationsDelayed delay=0.36 reset=true on='addedToStage')
+
+	(class $Fullsize)
 
 	(macro PBS_LOADING_ANIMATION)
 
-	(block
-		(controller $Instance renderer='BattleResultsPlayersWithoutTeamTable'
-			(bind enabled "isDeathmatch")
-			(args
-				_resultPlayers = 		"_resultPlayers"
-				_gameData = 			"_gameData"
-				_personal = 			"_personal"
-				_complaintsAvailable = 	"complaintsAvailable"
+	(scrollArea
+		(class $Fullsize)
+		(macro DEFAULT_VERTICAL_SCROLL_PARAMS)
+
+		(content
+			(style
+				(width = 100%)
+				(align = "center")
 			)
+
+			(block
+				(controller $Instance renderer='BattleResultsPlayersWithoutTeamTable'
+					(bind enabled "isDeathmatch")
+					(args
+						_resultPlayers = 		"_resultPlayers"
+						_gameData = 			"_gameData"
+						_personal = 			"_personal"
+						_complaintsAvailable = 	"complaintsAvailable"
+					)
+				)
+			)
+
+			(block
+				(controller $Instance renderer = 'BattleResultsPlayersTable'
+					(bind enabled "!isDeathmatch")
+					(args
+						_teamResults =			"_teamResults"
+						_gameData =				"_gameData"
+						_personal =				"_personal"
+						_complaintsAvailable =	"complaintsAvailable"
+					)
+				)
+			)
+
+			(block
+				(controller $Instance renderer = 'PlayerNominationSection'
+					(bind enabled "isNominationShown")
+					(args
+						_players = "_players"
+						_nominations = "_nominations"
+					)
+				)
+			)
+		)
+	)
+)
+
+
+(def element PlayerNominationSection (_players:dict, _nominations:array)
+	(style
+		(width = 100%)
+		(marginTop = "{720:S, 1080:LS}")
+		(marginBottom = "SXS") 
+		(align = "middle|center")
+		(flow = "horizontal")
+		(gap = "L")
+	)
+
+	(controller $Repeat renderer='PlayerNomination'
+		(bind items "_nominations")
+
+		(args
+			_player = "_players[$item.accountDBID]"
+			_nominationTitle = "$item.title"
+			_nominationTier = "$item.tier"
+		)
+	)
+)
+
+(def element PlayerNomination (_player:dict, _nominationTier:number, _nominationTitle:str = '')
+	(scope
+		(struct stageSize = STAGE_SIZE())
+
+		(var isSmallScreenHeight:bool = "stageSize.height < 900px")
+	)
+
+	(style
+		(align = "middle|center")
+		(bind width "isSmallScreenHeight ? 190px : 224px")
+		(bind height "isSmallScreenHeight 	? 224px
+		 									: 264px")
+	)
+
+	(block 
+		(style
+			(position = "absolute")
+			(bind height "isSmallScreenHeight 	? 224px
+												: 264px")
+			(width = 100%)
+			(backgroundSize = "cover")
+			(backgroundImage = 'url:../service_kit/battle_results/nomination_card_bg.png')
+		)
+		(bind colorTransform "CT_NOMINATION_BG[_nominationTier]")
+	)
+
+	(block
+		(style
+			(marginBottom = "S")
+		)
+		(element PlayerDogTag
+			_playerId =	"_player.account_db_id"
+			_size =		"isSmallScreenHeight ? DOG_TAG_SIZE.SMALL : 130px"
+			_forceAssetDir = "isSmallScreenHeight ? null : SC.Battle.DOG_TAG_SIZE.MEDIUM"
 		)
 	)
 
 	(block
-		(controller $Instance renderer='BattleResultsPlayersTable'
-			(bind enabled "!isDeathmatch")
-			(args
-				_teamResults =				"_teamResults"
-				_gameData =					"_gameData"
-				_personal =					"_personal"
-				_complaintsAvailable =		"complaintsAvailable"
+		(style
+			(bind width "isSmallScreenHeight ? 137px : 171px")
+			(align = "middle|center")
+			(marginBottom = "SXS")
+		)
+
+		(element PlayerStereotype
+			_fontSize=							"isSmallScreenHeight ? 18px : 20px"
+			_playerDbId = 						"_player.account_db_id"
+			_clanTag =							"_player.clan_tag"
+			_clanTagColor =						"_player.clan_color != null ? toHex(_player.clan_color) : ''"
+			_isBot =							"_player.isBot"
+			_isAbuser =							"_player.is_abuser"
+			_isCenteredPlayerNameAndClanTag = 	true
+			_isHorizontal = 					true
+		)
+	)
+
+	(block
+		(style
+			(align = "middle|center")
+			(marginBottom = "S")
+			(bind width "isSmallScreenHeight ? 137px : 171px")
+		)
+		(element PBSPlayerWithShip
+			_fontSize =		"isSmallScreenHeight ? SIZE.MEDIUM : SIZE.LARGE"
+			_isSelf =		true
+			_shipId =		"_player.vehicle_type_id"
+			_masteryRank =	"_player.masteryRank"
+			_masteryTier =	"_player.masteryTier"
+		)
+	)
+
+	(block
+		(style
+			(bind width	"isSmallScreenHeight ? 170px : 203px")
+			(height =	38px)
+			(align =	"middle | center")
+		)
+		(tf
+			(class $TextDefaultBold20NM)
+			(style
+				(multiline =	true)
+				(textAlign =	"center")
+				(bind width	"isSmallScreenHeight ? 170px : 203px")
 			)
+
+			(bind text "'IDS_' + _nominationTitle + '_NOMINATION'")
+		)
+
+		(controller $Tooltip
+			(renderer ='DescriptionTooltip')
+			(args
+				_width = 280px
+				_text = "'IDS_' + _nominationTitle + '_NOMINATION_DESC'"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(width = 100%)
+			(bottom = "-XS")
+		)
+		(element Underline
+			_height = "	_nominationTier == SC.Result_screen.PLAYER_NOMINATION_TIERS.BRONZE 	? 1px : 2px"
+			_color = "	_nominationTier == SC.Result_screen.PLAYER_NOMINATION_TIERS.GOLD	? 0xFFC8AB6D :
+						_nominationTier == SC.Result_screen.PLAYER_NOMINATION_TIERS.SILVER	? 0xFFDBDBDB
+																							: 0xFFAD6A53"
+			_borderRadius = "XXS"
 		)
 	)
 )

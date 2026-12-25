@@ -5,48 +5,47 @@
 
 (def constant DECAL_ITEM_SIZE 80px)
 
-(def element DecalItem (_decalGroupType:str, _subGroupName:str, _decalEntity:dhEntity, _groupLength:number)
+(def element DecalItem (_decalGroupType:str, _subGroupName:str, _decalEntity:dhEntity, _groupLength:number, _isActionsAvailable:bool,
+						_decalPreviewId:number)
 	(scope
 		(event evPreviewDecal)
-
-		(macro PULL_SHIP_ID)
 
 		
 		(struct mouseHandler = MOUSE_HANDLER())
 		
 		(struct mouseHandlerClickArea = MOUSE_HANDLER())
 
-		(var ownShipComponent:dhComponent =	"getPrimaryComponent(CC.ownShip, playerShipId)")
-		(var isShipInBalancer:bool =		"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.BALANCER"				(event "ownShipComponent.evUpdateLock"))
-		(var isShipReadyForBattle:bool =	"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY"	(event "ownShipComponent.evUpdateLock"))
-		(var isActionsAvailable:bool =		"!isShipInBalancer && !isShipReadyForBattle")
-		(var decalPreviewId:number =		"ownShipComponent.decalPreviewedId" (event "ownShipComponent.evPreviewDecalIdChanged"))
-
 		(var decalComponent:dhComponent =	"_decalEntity.exteriorDecal")
 		(var decalId:number =				"decalComponent.id")
-		(var isInstalled:bool =				"decalComponent.isInstalled"	(event "decalComponent.evUpdated"))
-		(var isLinkedToShip:bool =			"decalComponent.isLinkedToShip"	(event "decalComponent.evUpdated"))
-		(var isPreviewed:bool =				"decalId == decalPreviewId")
+		(var isInstalled:bool =				"decalComponent.isInstalled"	(event "decalComponent.evIsInstalledChanged"))
+		(var isLinkedToShip:bool =			"decalComponent.isLinkedToShip"	(event "decalComponent.evChanged"))
+		(var canBuy:bool =					"decalComponent.canBuy")
+		(var isPreviewed:bool =				"decalId == _decalPreviewId")
 
 		(var isNew:bool = "_decalEntity.hasComponent(CC.newItem)")
 
 		(var decalsInStorage:number =		"_decalEntity.countComponent.value ?: 0"	(event "_decalEntity.countComponent.evChanged"))
 		(var hasInStorage:bool =			"decalsInStorage > 0")
 
-		(var clickAction:str = "!isActionsAvailable									?	'' :
+		(var clickAction:str = "!_isActionsAvailable								?	'' :
 								(!hasInStorage || !isLinkedToShip) && isPreviewed	?	SC.Ui_methods.EXTERIOR_DECALS.DISABLE_PREVIEW :
-								isInstalled	&& decalPreviewId != 0					?	SC.Ui_methods.EXTERIOR_DECALS.DISABLE_PREVIEW :
+								isInstalled	&& _decalPreviewId != 0					?	SC.Ui_methods.EXTERIOR_DECALS.DISABLE_PREVIEW :
 								isInstalled											?	SC.Ui_methods.EXTERIOR_DECALS.UNINSTALL :
 								isLinkedToShip										?	SC.Ui_methods.EXTERIOR_DECALS.INSTALL :
 								(!hasInStorage || !isLinkedToShip) && !isPreviewed	?	SC.Ui_methods.EXTERIOR_DECALS.PREVIEW
 																					:	''")
-
 
 		(struct activeTip =		PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =	SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId" _validValues = "[ SC.Context_guiding_tip.TIP_TYPE.DECALS_FINAL ]"))
 
 		(var isFirstRollOverActive:bool = false)
 		(bind isFirstRollOverActive "true" init=false watch=false on='rollOver')
+
+		
+		
+		(var isLockedOnShip:bool = "hasInStorage && isLinkedToShip")
+		(var isAvailable:bool = "canBuy || hasInStorage")
+		(var isPriceButtonVisible:bool = "isAvailable && !isLockedOnShip && isFirstRollOverActive")
 	)
 
 	(bind name "'DecalItem_' + decalComponent.index")
@@ -71,12 +70,13 @@
 			(args
 				_mouseDown = "mouseHandlerClickArea.mouseDown"
 				_mouseOver = "mouseHandler.rollOver"
-				_selected = "isInstalled"
+				_isSelected = "isInstalled"
 				_isSelectedStateInteractive = true
 			)
 		)
 	)
 
+	
 	(block
 		(bind visible "isPreviewed")
 		(class $FullsizeAbsolute)
@@ -91,14 +91,15 @@
 	(controller $Instance renderer='GuidingTipHub'
 		(bind enabled "_decalGroupType == SC.Common.EXTERIOR_DECAL_GROUPS.SYMBOLS && _subGroupName == SC.Common.DECALS_SYMBOLS.FOR_SILVER && (_groupLength <= 5 ? _groupLength - 2 : 5) == $index && checkedTipId.value")
 		(args
-			_tipId =			"checkedTipId.value"
-			_tipPositioning =	"TIP_POSITION_RIGHT"
-			_offsetX =			"MS"
-			_pointerOffset =	-68px
-			_modalWindowName =	"SC.Ui_windows.WINDOWS.DOCK"
-			_hasAssistant =		true
-			_isHideOnBounds =	true
-			_screenOffsetTop =	90px
+			_tipId =				"checkedTipId.value"
+			_tipPositioning =		"TIP_POSITION_RIGHT"
+			_offsetX =				"MS"
+			_pointerOffset =		-68px
+			_modalWindowName =		"SC.Ui_windows.WINDOWS.DOCK"
+			_hasAssistant =			true
+			_isHideOnBounds =		true
+			_screenOffsetTop =		250px
+			_screenOffsetBottom =	110px
 		)
 	)
 
@@ -175,12 +176,12 @@
 			(style (width = 100%))
 
 			(controller $Instance renderer='DecalPriceButton'
-				(bind enabled "(!hasInStorage || !isLinkedToShip) && isFirstRollOverActive")
+				(bind enabled "isPriceButtonVisible")
 				(args
 					_decalId =			"decalId"
 					_hasInStorage =		"hasInStorage"
 					_isLinkedToShip =	"isLinkedToShip"
-					_isCanBuy =			"decalComponent.canBuy"
+					_isCanBuy =			"canBuy"
 				)
 			)
 		)
@@ -258,10 +259,10 @@
 	)
 )
 
-(def element DecalItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _params:dict={}, _isAmountVisible:bool=true)
+(def element DecalItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _params:dict={}, _isAmountVisible:bool=true, _withTooltip:bool = true)
 	(scope
 		(var decalComponent:dhComponent = "getPrimaryComponent(CC.exteriorDecal, _id)")
-		(var isLinkedToShip:bool = "decalComponent ? decalComponent.isLinkedToShip : false" (event "decalComponent.evUpdated"))
+		(var isLinkedToShip:bool = "decalComponent ? decalComponent.isLinkedToShip : false" (event "decalComponent.evChanged"))
 		(var isUnlinked:bool = "(_isReward && !('shipId' in _params)) || (!_isReward && !isLinkedToShip)")
 		(var decalName:str = "decalComponent ? decalComponent.index : _params.itemIndex")
 	)
@@ -280,6 +281,7 @@
 
 	(controller $Tooltip
 		(renderer = 'DecalTooltip')
+		(bind enabled "_withTooltip")
 		(args
 			_id =					"_id"
 			_isReward =				"_isReward"
@@ -348,9 +350,12 @@
 		(var decalName:str =				"decalComponent ? decalComponent.index : _params.itemIndex")
 
 		(var hasInStorage:bool =			"decalsInStorage > 0")
-		(var isInstalled:bool =				"decalComponent.isInstalled" (event "decalComponent.evUpdated"))
-		(var isLinkedToShip:bool =			"decalComponent.isLinkedToShip" (event "decalComponent.evUpdated"))
+		(var isInstalled:bool =				"decalComponent.isInstalled" (event "decalComponent.evIsInstalledChanged"))
+		(var isLinkedToShip:bool =			"decalComponent.isLinkedToShip" (event "decalComponent.evChanged"))
 		(var canBuy:bool =					"decalComponent.canBuy")
+
+		(var currentProgress:number =		"decalComponent.currentProgress" (event "decalComponent.evCurrentProgressChanged"))
+		(var maxProgress:number =			"decalComponent.maxProgress")
 
 		(var isAmountShown:bool =			"_isReward || (hasInStorage && !isLinkedToShip)")
 
@@ -378,6 +383,26 @@
 																		_text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_EXTERIORS' }
 																:	{	_unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																		_text: mouseInstructionText }")
+
+		(var isVanityDecal:bool =			"decalComponent.decalType == SC.Common.EXTERIOR_DECAL_TYPE.VANITY")
+		(var isDecalForShip:bool =			"decalComponent.group == SC.Common.VANITY_EXTERIOR_DECAL_GROUPS.FOR_SHIP")
+		(var isDecalWithCondition:bool =	"decalComponent.subGroup == SC.Common.VANITY_DECALS_FOR_SHIP.WITH_CONDITION")
+
+		(var isDecalWithProgress:bool = "maxProgress > SC.Ui_common.EXTERIOR_DECAL_CONSTANT.NO_PROGRESS")
+		(var isProgressVisible:bool =	"isDecalWithCondition && isDecalWithProgress && !_isReward &&
+										currentProgress < maxProgress && toBool(currentProgress)")
+
+		(var descriptionText:str = "isVanityDecal	? isDecalWithProgress	? subst('IDS_DECAL_' + decalName + '_SUBST_DESCRIPTION', [], { _value: maxProgress })
+																			: 'IDS_DECAL_' + decalName + '_DESCRIPTION'
+													: ''")
+
+		(var shipRewardEntity:dhEntity = "getPrimaryEntity(CC.ship, _params.shipId)")
+		(var shipNameIDS:str = "shipRewardEntity.ship.nameIDS ?: ''")
+		(var decalNameIDS:str = "'IDS_DECAL_' + decalName + '_NAME'")
+
+		(var headerText:str = "_params.shipId != null	? subst('IDS_EXTERIOR_NAME_WITH_SHIP', [], {exteriorName: tr(decalNameIDS), shipName: tr(shipNameIDS)})
+														: decalNameIDS")
+
 	)
 
 	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
@@ -388,7 +413,7 @@
 			_imageUrl =			"'img://gui/exteriors/decals_dds_scale/' + decalName + '.dds'"
 			_imageWidth =		60px
 			_imageHeight =		60px
-			_headerText =		"'IDS_DECAL_' + decalName + '_NAME'"
+			_headerText =		"headerText"
 			_subheaderText =	'IDS_EXTERIOR_TYPE_DECAL'
 		)
 
@@ -429,9 +454,9 @@
 			)
 
 			
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!decalsInStorage && !_isReward"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!decalsInStorage && !_isReward && !isDecalForShip"
 				(controller $Instance renderer='TooltipSystemDescriptionText'
-					(bind enabled "!decalsInStorage && !_isReward")
+					(bind enabled "!decalsInStorage && !_isReward && !isDecalForShip")
 					(args
 						_descriptionText = 'IDS_OUT_OF_STOCK'
 					)
@@ -439,9 +464,9 @@
 			)
 
 			
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="canBuy && !isLinkedToShip && !_isReward"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="canBuy && !isLinkedToShip && !_isReward && !isDecalForShip"
 				(controller $Instance renderer='TooltipSystemPriceTagLine'
-					(bind enabled "canBuy && !isLinkedToShip && !_isReward")
+					(bind enabled "canBuy && !isLinkedToShip && !_isReward && !isDecalForShip")
 					(args
 						_title = 'IDS_COST_COLON'
 						_priceInfo = "decalPrice.info"
@@ -451,12 +476,24 @@
 			)
 
 			
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!canBuy && !isLinkedToShip && !_isReward"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!canBuy && !isLinkedToShip && !_isReward && !isVanityDecal"
 				(style (width = 100%))
 				(controller $Instance renderer='TooltipSystemDescriptionText'
-					(bind enabled "!canBuy && !isLinkedToShip && !_isReward")
+					(bind enabled "!canBuy && !isLinkedToShip && !_isReward && !isVanityDecal")
 					(args
 						_descriptionText = 'IDS_SHIP_DECAL_UNIQUE_INFO'
+					)
+				)
+			)
+
+			
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!hasInStorage && isDecalForShip && !_isReward"
+				(style (width = 100%))
+				(controller $Instance renderer='TooltipSystemStatusLine'
+					(bind enabled "!hasInStorage && isDecalForShip && !_isReward")
+					(args
+						_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+						_text = 'IDS_DECAL_NOT_RECEIVED_ATTENTION'
 					)
 				)
 			)
@@ -474,6 +511,35 @@
 				(args
 					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.LINKED"
 					_text = 'IDS_LINK_INFO_DECAL'
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "isVanityDecal && !_isReward"))
+		)
+
+		
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="isVanityDecal && !_isReward"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isVanityDecal && !_isReward"
+				(controller $Instance renderer='TooltipSystemSubstituteDescriptionText'
+					(bind enabled "isVanityDecal && !_isReward")
+					(args
+						_descriptionText = "descriptionText"
+					)
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isProgressVisible"
+				(controller $Instance renderer='TooltipSystemProgressBarBlock'
+					(bind enabled "isProgressVisible")
+					(args
+						_title = "'IDS_DECAL_' + decalName + '_PROGRESS_TITLE'"
+						_currentValue = "currentProgress"
+						_maxValue = "maxProgress"
+						_showPercent = false
+					)
 				)
 			)
 		)

@@ -1,12 +1,24 @@
+(def struct CALC_ALCHEMY_TILE_SIZES (_itemsInRow:number, _isTinyScreen:bool)
+	(var gapValue:number =		"_isTinyScreen ? S : M")
+	(var sizeValue:number =		"round((TILE_ELEMENT_WIDTH * _itemsInRow) + (gapValue * (_itemsInRow - 1)))")
+)
+
 (def constant TILE_ELEMENT_WIDTH 100px)
+(def constant ALCHEMY_INVALID_EXPENDABLE_ID -1)
 
-(def constant EXCHANGE_TAB_CONTENT "[	'EcoBoostExchangeContent',
-										'SignalExchangeContent']")
+(def constant EXCHANGE_TAB_CONTENT "[
+	'EcoBoostExchangeContent',
+	'SignalExchangeContent',
+	'CamouflageExchangeContent'
+]")
 
-(def constant ITEMS_IN_ROW "{	SC.Common.ALCHEMY_TYPE.ECOBOOST:	4,
-								SC.Common.ALCHEMY_TYPE.SIGNAL:		6}")
+(def constant ITEMS_IN_ROW "{
+	SC.Common.ALCHEMY_TYPE.ECOBOOST:	4,
+	SC.Common.ALCHEMY_TYPE.SIGNAL:		6,
+	SC.Common.ALCHEMY_TYPE.CAMOUFLAGE:	5
+}")
 
-(def element ModalWindowAlchemyExchange (exchangedItem:number="SC.Common.ALCHEMY_TYPE.ECOBOOST")
+(def element ModalWindowAlchemyExchange (_exchangedItem:number="SC.Common.ALCHEMY_TYPE.ECOBOOST")
 	(macro MODAL_WINDOW_INIT)
 	(macro MODAL_WINDOW_BG)
 	(scope
@@ -18,31 +30,44 @@
 		(event evExchangedItemClicked)
 		(event evInputDelayPassed)
 
-		(var isTinyScreen:bool = "stageHeight < 1018")
-		(var selectedTab:number = "$event ? $event.index : exchangedItem" watch=false (event "evTabSelected"))
+		(var alchemyComponent:dhComponent = "getSingleComponent(CC.alchemy)")
 
-		(struct ecoBoostFeature = FEATURES(_state = "SC.Common.ACCOUNT_FEATURE.ECOBOOSTS"))
-		(var isEcoBoostExchangeAvailable:bool = "ecoBoostFeature.state == 'unlocked'")
+		(var isTinyScreen:bool = "stageHeight < 900")
+		(var selectedTab:number = "$event ? $event.index : _exchangedItem" watch=false (event "evTabSelected"))
 
-		(var isEcoBoost:bool = "selectedTab == SC.Common.ALCHEMY_TYPE.ECOBOOST")
+		(struct ecoBoostFeature =	FEATURES(_state = "SC.Common.ACCOUNT_FEATURE.ECOBOOSTS"))
+		(struct signalsFeature =	FEATURES(_state = "SC.Common.ACCOUNT_FEATURE.EXT_SIGNALS"))
+		(var isEcoBoostExchangeAvailable:bool =	"ecoBoostFeature.state != 'locked'")
+		(var isSignalsExchangeAvailable:bool =	"signalsFeature.state != 'locked'")
 
-		(var alchemyComponent:dhComponent =	"getSingleComponent(CC.alchemy)")
+		(var isBoostTab:bool =	"selectedTab == SC.Common.ALCHEMY_TYPE.ECOBOOST")
+		(var isSignalTab:bool =	"selectedTab == SC.Common.ALCHEMY_TYPE.SIGNAL")
+		(var isCamoTab:bool =	"selectedTab == SC.Common.ALCHEMY_TYPE.CAMOUFLAGE")
+
 		(var itemId:number =				"alchemyComponent.itemId" (event "alchemyComponent.evChanged"))
 		(var targetItemId:number =			"alchemyComponent.targetItemId" (event "alchemyComponent.evChanged"))
 
 		(var clickedItemId:number = "$event ? $event.id : itemId" watch=false (event "evExchangedItemClicked"))
 
-		(var itemEntity:dhEntity =				"isEcoBoost	? getPrimaryEntity(CC.ecoBoost, itemId)
-															: getPrimaryEntity(CC.signal, itemId)")
-		(var itemComponent:dhComponent =		"isEcoBoost	? itemEntity.ecoBoost
-															: itemEntity.signal")
-		(var targetItemEntity:dhEntity =		"isEcoBoost	? getPrimaryEntity(CC.ecoBoost, targetItemId)
-															: getPrimaryEntity(CC.signal, targetItemId)")
-		(var targetItemComponent:dhComponent =	"isEcoBoost ? targetItemEntity.ecoBoost
-															: targetItemEntity.signal")
+		(var itemEntity:dhEntity =				"isBoostTab		? getPrimaryEntity(CC.ecoBoost, itemId) :
+												 isSignalTab	? getPrimaryEntity(CC.signal, itemId)
+																: getPrimaryEntity(CC.ownCamouflage, itemId)")
+		(var itemComponent:dhComponent =		"isBoostTab		? itemEntity.ecoBoost :
+												 isSignalTab	? itemEntity.signal
+																: itemEntity.ownCamouflage")
 
-		(var itemRarity:number =		"itemComponent.rarity")
-		(var targetItemRarity:number =	"targetItemComponent.rarity")
+		(var targetItemEntity:dhEntity =		"isBoostTab		? getPrimaryEntity(CC.ecoBoost, targetItemId) :
+												 isSignalTab	? getPrimaryEntity(CC.signal, targetItemId)
+																: getPrimaryEntity(CC.exteriorConfig, targetItemId)")
+		(var targetItemComponent:dhComponent =	"isBoostTab		? targetItemEntity.ecoBoost :
+												 isSignalTab	? targetItemEntity.signal
+																: targetItemEntity.exteriorConfig")
+
+		(var itemExteriorEntity:dhEntity =		"isCamoTab ? getPrimaryEntity(CC.exteriorConfig, itemId) : null")
+		(var itemExteriorConfig:dhComponent =	"itemExteriorEntity.exteriorConfig")
+
+		(var itemRarity:number =			"isCamoTab ? (itemExteriorConfig.rarity ?: SC.Common.UNIFIED_ITEM_RARITY.UNCOMMON) : itemComponent.rarity")
+		(var targetItemRarity:number =		"targetItemComponent.rarity ?: itemRarity")
 
 		(var rateEntityName:str =	"alchemyComponent.rate" (event "alchemyComponent.evChanged"))
 		(struct rate =				PULL_PRICE(_entityId = "rateEntityName"	_actionId = "SC.Common.PRICE_ACTION.INFO"))
@@ -71,6 +96,7 @@
 		(bind isButtonLocked "true"		init=false watch=false (event "evItemInputChanged"))
 		(bind isButtonLocked "false"	init=false watch=false (event "evInputDelayPassed"))
 	)
+
 	
 	(dispatch evInputDelayPassed delay=1 reset=true (event "evItemInputChanged"))
 	(dispatch evItemChanged args="{value: maxItemAmount}" delay=0.02 reset=true (bind trigger "itemId"))
@@ -100,25 +126,42 @@
 			(align = "center")
 			(width = 100%)
 			(marginTop = "{720: SXS, 1080: MS}")
-			(bind marginBottom "isEcoBoostExchangeAvailable ? 0 : MAIN_TAB_BUTTON_DEFAULT_HEIGHT")
+			(marginBottom = 0px)
 		)
 
 		(element MAIN_TAB_BUTTONS_BLOCK
-			(bind visible "isEcoBoostExchangeAvailable")
-			(element MainTabButton
-				_label = 'IDS_EXCHANGE_ECOBOOSTS_TAB'
-				_width = "MAIN_TAB_BUTTON_WIDTH.LARGE"
-				_isSelected = "isEcoBoost"
-				_dispatchedEv = "'evTabSelected'"
-				_dispatchParams = "{ index: SC.Common.ALCHEMY_TYPE.ECOBOOST }"
+			(block
+				(controller $Instance renderer='MainTabButton'
+					(bind enabled "isEcoBoostExchangeAvailable")
+					(args
+						_label =			'IDS_EXCHANGE_ECOBOOSTS_TAB'
+						_width =			"MAIN_TAB_BUTTON_WIDTH.LARGE"
+						_isSelected =		"isBoostTab"
+						_dispatchedEv =		'evTabSelected'
+						_dispatchParams =	"{ index: SC.Common.ALCHEMY_TYPE.ECOBOOST }"
+					)
+				)
+			)
+
+			(block
+				(controller $Instance renderer='MainTabButton'
+					(bind enabled "isSignalsExchangeAvailable")
+					(args
+						_label =			'IDS_EXCHANGE_SIGNALS_TAB'
+						_width =			"MAIN_TAB_BUTTON_WIDTH.LARGE"
+						_isSelected =		"isSignalTab"
+						_dispatchedEv =		'evTabSelected'
+						_dispatchParams =	"{ index: SC.Common.ALCHEMY_TYPE.SIGNAL }"
+					)
+				)
 			)
 
 			(element MainTabButton
-				_label = 'IDS_EXCHANGE_SIGNALS_TAB'
-				_width = "MAIN_TAB_BUTTON_WIDTH.LARGE"
-				_isSelected = "!isEcoBoost"
-				_dispatchedEv = "'evTabSelected'"
-				_dispatchParams = "{ index: SC.Common.ALCHEMY_TYPE.SIGNAL }"
+				_label =			'IDS_EXCHANGE_CAMOUFLAGES_TAB'
+				_width =			"MAIN_TAB_BUTTON_WIDTH.LARGE"
+				_isSelected =		"isCamoTab"
+				_dispatchedEv =		'evTabSelected'
+				_dispatchParams =	"{ index: SC.Common.ALCHEMY_TYPE.CAMOUFLAGE }"
 			)
 		)
 	)
@@ -146,14 +189,18 @@
 			
 			(block
 				(macro DEFAULT_MODAL_WINDOW_ANIMATION 1.5)
-				(style (bind marginTop "isTinyScreen ? 0px : 120px"))
+				(style
+					(bind marginTop "isTinyScreen	? 0px :
+									 isCamoTab		? 60px
+													: 120px")
+				)
 
 				(controller $Instance
 					(bind renderer "EXCHANGE_TAB_CONTENT[selectedTab]")
 					(args
-						_isTinyScreen = "isTinyScreen"
-						_clickedItemId = "itemId"
-						_targetItemId = "targetItemId"
+						_clickedItemId =	"itemId"
+						_targetItemId =		"targetItemId"
+						_isTinyScreen =		"isTinyScreen"
 					)
 				)
 			)
@@ -198,9 +245,16 @@
 
 					(block
 						(controller $Instance renderer='RarityRibbon'
-							(bind enabled "!isDeficit")
+							(bind enabled "!isDeficit && !isCamoTab")
 							(args
 								_rarity = "itemRarity"
+							)
+						)
+
+						(controller $Instance renderer='CamouflageAlchemyRateIcon'
+							(bind enabled "!isDeficit && isCamoTab")
+							(args
+								_type = 'expendable'
 							)
 						)
 					)
@@ -208,8 +262,8 @@
 					(tf
 						(class $TextDefault26NM)
 						(style
-							(marginLeft = "XS")
-							(marginRight = 10px)
+							(marginLeft = "SXS")
+							(marginRight = "SXS")
 							(marginTop = -1px)
 							(alpha = "TA")
 						)
@@ -233,9 +287,16 @@
 
 					(block
 						(controller $Instance renderer='RarityRibbon'
-							(bind enabled "!isDeficit")
+							(bind enabled "!isDeficit && !isCamoTab")
 							(args
 								_rarity = "targetItemRarity"
+							)
+						)
+
+						(controller $Instance renderer='CamouflageAlchemyRateIcon'
+							(bind enabled "!isDeficit && isCamoTab")
+							(args
+								_type = 'permanent'
 							)
 						)
 					)
@@ -259,20 +320,23 @@
 					)
 
 					(block
+						(style (bind marginTop "isCamoTab ? -XS : 0px"))
+
 						(controller $Instance renderer='RarityRibbon'
-							(bind enabled "isDeficit")
+							(bind enabled "isDeficit && !isCamoTab")
 							(args
 								_rarity = "itemRarity"
 							)
 						)
+
+						(controller $Instance renderer='CamouflageAlchemyRateIcon'
+							(bind enabled "isDeficit && isCamoTab")
+							(args
+								_type = 'expendable'
+							)
+						)
 					)
 				)
-			)
-
-			(block
-				(macro DEFAULT_MODAL_WINDOW_ANIMATION 4)
-				(style (width = 100%))
-				(element HorizontalDividerTwoPx)
 			)
 		
 		)
@@ -288,14 +352,17 @@
 
 			(element ModalWindowSystemYesNoButtons
 				_isBtnOkEnabled =			"!isDeficit && itemAmount > 0 && !isButtonLocked"
-				_isForceBtnOkVisible =			"!isDeficit && itemAmount > 0"
+				_isForceBtnOkVisible =		"!isDeficit && itemAmount > 0"
 				_btnOkName =				'btn_ok'
 				_btnOkLabel =				'IDS_EXCHANGE'
 				_btnOkMethods =				"[{
 												type:	'inputMapping.onRequest',
 												name:	'showAlchemyConfirmation',
-												args:	{	_itemInfo: {id: itemId, rarity: itemRarity, amount: itemAmount},
-															_targetItemInfo: {id: targetItemId, rarity: targetItemRarity, amount: targetItemAmount}}
+												args:	{
+													exchangeType:		selectedTab,
+													itemInfo:			{ id: itemId,			amount: itemAmount },
+													targetItemInfo:		{ id: targetItemId,		amount: targetItemAmount }
+												}
 											}]"
 				_btnOkFocusIndex =			2
 				_isBtnOkDefaultFocused =	false
@@ -309,10 +376,10 @@
 (def element SignalExchangeContent (_clickedItemId:number, _targetItemId:number, _isTinyScreen:bool=false)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
-		(var itemsInRow:number =	"ITEMS_IN_ROW[SC.Common.ALCHEMY_TYPE.SIGNAL]")
-		(var gapSize:number =		"_isTinyScreen ? S : M")
-		(var tileWidth:number =		"round((TILE_ELEMENT_WIDTH * itemsInRow) + (gapSize * (itemsInRow - 1)))")
-
+		(struct tiling = CALC_ALCHEMY_TILE_SIZES(
+			_itemsInRow =		"ITEMS_IN_ROW[SC.Common.ALCHEMY_TYPE.SIGNAL]"
+			_isTinyScreen =		"_isTinyScreen"
+		))
 
 		(var exchangeableSignals:dhCollection =		"getCollectionByPath(CC.signal, 'exchangeable.sortedByRarityAndType')")
 		(var nonExchangeableSignals:dhCollection =	"getCollectionByPath(CC.signal, 'firstNonExchangeable.sortedByRarityAndType')")
@@ -322,25 +389,28 @@
 		(var targetItemEntity:dhEntity =		"getPrimaryEntity(CC.signal, _targetItemId)")
 		(var targetItemComponent:dhComponent =	"targetItemEntity.signal")
 
-		(var itemType:number =			"itemComponent.type ?: 0")
 		(var itemRarity:number =		"itemComponent.rarity ?: 0")
 		(var targetItemRarity:number =	"targetItemComponent.rarity ?: 0")
 
 		(var isExchangeable:bool = "itemComponent.isExchangeable")
 	)
+
 	(style
 		(align = "middle")
 		(marginRight = "L")
 		(bind marginTop "_isTinyScreen ? -50px : 0px")
 	)
+
 	(hblock
 		(style (align = "middle"))
+
 		(block
 			(style
 				(flow = "tile_horizontal")
-				(bind width "tileWidth")
-				(bind gap "gapSize")
+				(bind width "tiling.sizeValue")
+				(bind gap "tiling.gapValue")
 			)
+
 			(controller $Repeat renderer='AlchemyItemSlot'
 				(bind count "exchangeableSignals.length")
 				(args
@@ -356,29 +426,31 @@
 				(marginLeft = "MS")
 				(marginRight = "MS")
 			)
+
 			(element ExchangeArrow)
 		)
 	
 		(block
 			(element ExchangeTargetSlot
-				_targetSubType =	"toString(itemType)"
 				_exchangeableType =	"SC.Common.ALCHEMY_TYPE.SIGNAL"
 			)
 	
 			(block
 				(bind visible "isExchangeable")
+
 				(style
 					(position = "absolute")
 					(width = 100%)
 					(height = "M")
 					(bottom = -28px)
 				)
-	
+
 				(controller $Instance renderer='AlchemyRateElement'
 					(bind enabled "isExchangeable")
 					(args
-						_firstRarity =	"itemRarity"
-						_targetRarity =	"targetItemRarity"
+						_exchangeableType =	"SC.Common.ALCHEMY_TYPE.SIGNAL"
+						_firstRarity =		"itemRarity"
+						_targetRarity =		"targetItemRarity"
 					)
 				)
 			)
@@ -387,11 +459,12 @@
 
 	(block
 		(style
-			(bind marginTop "_isTinyScreen ? 0px : 20px")
 			(flow = "tile_horizontal")
-			(bind width "tileWidth")
-			(bind gap "gapSize")
+			(bind width "tiling.sizeValue")
+			(bind marginTop "tiling.gapValue")
+			(bind gap "tiling.gapValue")
 		)
+
 		(controller $Repeat renderer='AlchemyItemSlot'
 			(bind count "nonExchangeableSignals.length")
 			(args
@@ -404,9 +477,10 @@
 
 (def element EcoBoostExchangeContent (_clickedItemId:number, _targetItemId:number, _isTinyScreen:bool=false)
 	(scope
-		(var itemsInRow:number =	"ITEMS_IN_ROW[SC.Common.ALCHEMY_TYPE.ECOBOOST]")
-		(var gapSize:number =		"_isTinyScreen ? S : M")
-		(var tileWidth:number =		"round((TILE_ELEMENT_WIDTH * itemsInRow) + (gapSize * (itemsInRow - 1)))")
+		(struct tiling = CALC_ALCHEMY_TILE_SIZES(
+			_itemsInRow =		"ITEMS_IN_ROW[SC.Common.ALCHEMY_TYPE.ECOBOOST]"
+			_isTinyScreen =		"_isTinyScreen"
+		))
 
 		(var exchangeableEcoBoosts:dhCollection =		"getCollectionByPath(CC.ecoBoost, 'availableToUser.byType.' + SC.Common.ECOBOOST_TYPES.COMMON + '.exchangeable.sortedByRarityAndSubType')")
 		(var nonExchangeableEcoBoosts:dhCollection =	"getCollectionByPath(CC.ecoBoost, 'availableToUser.byType.' + SC.Common.ECOBOOST_TYPES.COMMON + '.firstNonExchangeable.sortedByRarityAndSubType')")
@@ -416,21 +490,21 @@
 		(var targetItemEntity:dhEntity =		"getPrimaryEntity(CC.ecoBoost, _targetItemId)")
 		(var targetItemComponent:dhComponent =	"targetItemEntity.ecoBoost")
 
-		(var itemSubType:str =			"itemComponent.subType ?: ''")
 		(var itemRarity:number =		"itemComponent.rarity ?: 0")
 		(var targetItemRarity:number =	"targetItemComponent.rarity ?: 0")
 
 		(var isExchangeable:bool = "itemComponent.isExchangeable")
 	)
+
 	(hblock
 		(style (align = "middle"))
-		(block
+
+		(htile
 			(style
-				(flow = "tile_horizontal")
-				(bind width "tileWidth")
-				(bind gap "gapSize")
+				(bind width "tiling.sizeValue")
+				(bind gap "tiling.gapValue")
 			)
-	
+
 			(controller $Repeat renderer='AlchemyItemSlot'
 				(bind count "exchangeableEcoBoosts.length")
 				(args
@@ -446,17 +520,18 @@
 				(marginLeft = "MS")
 				(marginRight = "MS")
 			)
+
 			(element ExchangeArrow)
 		)
 
 		(block
 			(element ExchangeTargetSlot
-				_targetSubType =	"itemSubType"
 				_exchangeableType =	"SC.Common.ALCHEMY_TYPE.ECOBOOST"
 			)
 
 			(block
 				(bind visible "isExchangeable")
+
 				(style
 					(position = "absolute")
 					(width = 100%)
@@ -467,8 +542,9 @@
 				(controller $Instance renderer='AlchemyRateElement'
 					(bind enabled "isExchangeable")
 					(args
-						_firstRarity =	"itemRarity"
-						_targetRarity =	"targetItemRarity"
+						_exchangeableType =	"SC.Common.ALCHEMY_TYPE.ECOBOOST"
+						_firstRarity =		"itemRarity"
+						_targetRarity =		"targetItemRarity"
 					)
 				)
 			)
@@ -477,17 +553,145 @@
 
 	(block
 		(style
-			(bind marginTop "_isTinyScreen ? 10px : 30px")
 			(flow = "tile_horizontal")
-			(bind width "tileWidth")
-			(bind gap "gapSize")
+			(bind width "tiling.sizeValue")
+			(bind marginTop "tiling.gapValue")
+			(bind gap "tiling.gapValue")
 		)
+
 		(controller $Repeat renderer='AlchemyItemSlot'
 			(bind count "nonExchangeableEcoBoosts.length")
 			(args
 				_itemEntity =		"nonExchangeableEcoBoosts[$index]"
 				_exchangeableType =	"SC.Common.ALCHEMY_TYPE.ECOBOOST"
 			)
+		)
+	)
+)
+
+(def element CamouflageExchangeContent (_clickedItemId:number, _targetItemId:number, _isTinyScreen:bool=false)
+	(scope
+		(struct tiling = CALC_ALCHEMY_TILE_SIZES(
+			_itemsInRow =		"ITEMS_IN_ROW[SC.Common.ALCHEMY_TYPE.CAMOUFLAGE]"
+			_isTinyScreen =		"_isTinyScreen"
+		))
+
+		(var scrollAreaWidth:number =	"tiling.sizeValue + M")
+
+		(var itemEntity:dhEntity =			"getPrimaryEntity(CC.exteriorConfig, _clickedItemId)")
+		(var targetItemEntity:dhEntity =	"getPrimaryEntity(CC.exteriorConfig, _targetItemId)")
+		(var itemRarity:number =			"itemEntity.exteriorConfig.rarity ?: SC.Common.UNIFIED_ITEM_RARITY.UNCOMMON")
+		(var targetItemRarity:number =		"targetItemEntity.exteriorConfig.rarity ?: itemRarity")
+	)
+
+	(hblock
+		(style (align = "middle"))
+
+		(scrollArea
+			(style
+				(bind width "scrollAreaWidth")
+				(maxHeight = "{ 720: 400px, 1080: 650px }")
+			)
+
+			(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+				_singleStep = "150"
+				_wheelScrollAcceleration = "0.8"
+				_isContrastScrollBar = "true"
+				_hasVerticalBorderOffset = "true"
+				_hasHorizontalBorderOffset = "true"
+			)
+
+			(content
+				(style
+					(bind width "tiling.sizeValue")
+					(bind gap "_isTinyScreen ? M : MS")
+					(paddingTop = "SXS")
+					(paddingBottom = "SXS")
+				)
+
+				(controller $Repeat renderer='CamouflageGroupAlchemy'
+					(bind count "SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER.length")
+					(args
+						_groupName =		"SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER[$index]"
+						_clickedItemId =	"_clickedItemId"
+						_tileGap =			"tiling.gapValue"
+					)
+				)
+			)
+
+			(bindcall scrollToBegin animated=false on='addedToStage')
+		)
+
+		(block
+			(style
+				(marginLeft = "MS")
+				(marginRight = "MS")
+			)
+
+			(element ExchangeArrow)
+		)
+
+		(block
+			(element ExchangeTargetSlot
+				_exchangeableType =	"SC.Common.ALCHEMY_TYPE.CAMOUFLAGE"
+			)
+
+			(block
+				(style
+					(position = "absolute")
+					(width = 100%)
+					(height = "M")
+					(bottom = -28px)
+				)
+
+				(element AlchemyRateElement
+					_exchangeableType =	"SC.Common.ALCHEMY_TYPE.CAMOUFLAGE"
+					_firstRarity =		"itemRarity"
+					_targetRarity =		"targetItemRarity"
+				)
+			)
+		)
+	)
+)
+
+(def element CamouflageGroupAlchemy (_groupName:str, _clickedItemId:number, _tileGap:number)
+	(scope
+		(var collectionPath:str = "'expendable.byGroup.' + _groupName")
+		(var camouflagesInGroup:dhCollection = "getCollectionByPath(CC.ownCamouflage, collectionPath)")
+		(var camouflagesInGroupLength:number = "camouflagesInGroup.length")
+	)
+
+	(bind visible "camouflagesInGroup.length > 0")
+
+	(style (width = 100%))
+
+	(tf
+		(class $TextDefaultNM)
+		(style
+			(alpha = "TA")
+			(marginRight = "S")
+			(marginBottom = "SXS")
+		)
+
+		(bind text "'IDS_CAMOUFLAGE_GROUP_' + _groupName")
+	)
+
+	(htile
+		(style
+			(width = 100%)
+			(bind gap "_tileGap")
+		)
+
+		(controller $DynamicRepeat renderer='AlchemyItemSlot'
+			(bind count "camouflagesInGroupLength")
+			(args
+				_itemEntity =			"camouflagesInGroup.getEntityAtIndex($index)"
+				_exchangeableType =		"SC.Common.ALCHEMY_TYPE.CAMOUFLAGE"
+				_clickedItemId =		"_clickedItemId"
+			)
+
+			(itemWidth = "TILE_ELEMENT_WIDTH")
+			(itemHeight = "TILE_ELEMENT_WIDTH")
 		)
 	)
 )
@@ -509,31 +713,50 @@
 	)
 )
 
-(def element AlchemyItemSlot (_exchangeableType:number="SC.Common.ALCHEMY_TYPE.ECOBOOST", _itemEntity:dhEntity=null, _clickedItemId:number=-1)
+(def element AlchemyItemSlot (_exchangeableType:number = "SC.Common.ALCHEMY_TYPE.ECOBOOST", _itemEntity:dhEntity = null, _clickedItemId:number = "ALCHEMY_INVALID_EXPENDABLE_ID")
 	(scope
 		(struct mouseHandler = MOUSE_HANDLER())
 
 		(event evExchangedItemClicked)
 
 		(var isEcoBoost:bool =				"_exchangeableType == SC.Common.ALCHEMY_TYPE.ECOBOOST")
-		(var itemComponent:dhComponent =	"isEcoBoost ? _itemEntity.ecoBoost : _itemEntity.signal")
+		(var isSignal:bool =				"_exchangeableType == SC.Common.ALCHEMY_TYPE.SIGNAL")
+		(var isCamouflage:bool =			"_exchangeableType == SC.Common.ALCHEMY_TYPE.CAMOUFLAGE")
 
-		(var itemId:number =	"itemComponent.id")
-		(var itemName:str =		"itemComponent.name")
-		(var itemType:number =	"itemComponent.type")
+		(var itemComponent:dhComponent =	"isEcoBoost		? _itemEntity.ecoBoost :
+											 isSignal		? _itemEntity.signal
+															: _itemEntity.ownCamouflage")
 
-		(var amount:number =		"_itemEntity.countComponent.value" (event "_itemEntity.countComponent.evChanged"))
-		(var isInStorage:bool =		"amount > 0")
-		(var isSelected:bool =		"_clickedItemId == itemComponent.id")
+		(var itemId:number =		"itemComponent.id")
 		(var isExchangeable:bool =	"itemComponent.isExchangeable")
 
-		(var size:number = "isExchangeable ? SIZE.MEDIUM : SIZE.SMALL")
+		(var exteriorEntity:dhEntity =		"getPrimaryEntity(CC.exteriorConfig, itemId)")
+		(var exteriorConfig:dhComponent =	"exteriorEntity.exteriorConfig")
+		(var exteriorName:str =				"exteriorConfig.name")
+		(var itemName:str =			"isCamouflage ? exteriorName : itemComponent.name")
+		(var itemType:number =		"isCamouflage ? exteriorConfig.type : itemComponent.type")
+
+		(var amount:number =		"_itemEntity.countComponent.value"		(event "_itemEntity.countComponent.evChanged"))
+		(var isInStorage:bool =		"amount > 0")
+		(var isSelected:bool =		"_clickedItemId == itemComponent.id")
+		(var isInteractive:bool =	"isExchangeable && isInStorage")
+
+		(var tooltipRenderer:str =		"isEcoBoost		? 'EconomicBoostHeaderAndAmountTooltip' :
+										 isSignal		? 'SignalIconHeaderAndAmountTooltip'
+														: 'CamouflageAlchemyTooltip'")
+		(var mouseInstructionText:str = "isEcoBoost		? 'IDS_ALCHEMY_PICK_THIS_ECOBOOST' :
+										 isSignal		? 'IDS_ALCHEMY_PICK_THIS_SIGNAL'
+														: 'IDS_ALCHEMY_PICK_THIS_CAMOUFLAGE'")
 	)
 
 	(macro STRUCT_MOUSE_DISPATCHER _mouseHandler = "mouseHandler")
-	(dispatch evExchangedItemClicked args="{id: itemComponent.id}" dir="EventDirection.UP" on='leftClick' (bind enabled "isExchangeable"))
+	(dispatch evExchangedItemClicked args="{ id: itemComponent.id }" dir="EventDirection.UP" on='leftClick' (bind enabled "isInteractive"))
 
-	(bindcall externalCall 'sound.playSetSoundDirect' "[!isSelected ? 'button_camouflage' : '', SoundEvent.CLICK]" init=false watch=false on='leftClick' (bind enabled "isExchangeable"))
+	(macro STRUCT_SOUND_HANDLER
+		_mouseHandler =		"mouseHandler"
+		_soundSet =			"'button_flat'"
+		_enabled =			"isInteractive && !isSelected"
+	)
 
 	(style
 		(align = "center|middle")
@@ -542,13 +765,15 @@
 	)
 
 	(block
-		(bind visible "isExchangeable")
 		(class $FullsizeAbsolute)
+
 		(element ControlBackground
-			_mouseDown = "mouseHandler.mouseDown"
-			_mouseOver = "mouseHandler.rollOver"
-			_selected = "isSelected"
-			_hasInnerBackground = true
+			_mouseDown =			"mouseHandler.mouseDown"
+			_mouseOver =			"mouseHandler.rollOver"
+			_isSelected =			"isSelected"
+			_isForceSelected =		"isSelected"
+			_isDisabled =			"!isInteractive"
+			_hasInnerBackground =	true
 		)
 	)
 
@@ -564,16 +789,14 @@
 	)
 
 	(block
-		(style
-			(bind alpha "isInStorage || isSelected ? 1 : 0.3")
-		)
+		(style (bind alpha "isInStorage ? 1 : 0.3"))
 
 		(controller $Instance renderer='SignalItemView'
-			(bind enabled "!isEcoBoost")
+			(bind enabled "isSignal")
 			(args
 				_signalName =	"itemName"
 				_amount =		"amount"
-				_size =			"size"
+				_size =			"SIZE.MEDIUM"
 			)
 		)
 
@@ -583,76 +806,97 @@
 				_ecoBoostName =	"itemName"
 				_ecoBoostType =	"itemType"
 				_amount =		"amount"
-				_size =			"size"
+				_size =			"SIZE.MEDIUM"
+			)
+		)
+
+		(controller $Instance renderer='CamouflageItemView'
+			(bind enabled "isCamouflage")
+			(args
+				_camouflageId =					"itemId"
+				_camoName =						"exteriorName"
+				_exteriorType =					"SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE"
+				_peculiarity =					"exteriorConfig.peculiarity"
+				_amount =						"amount"
+				_exteriorsInStorage =			"toBool(amount)"
+				_size =							"SC.Ui_styles.SIZE.MEDIUM"
+				_isTransparencyCalcDisabled =	true
 			)
 		)
 	)
 
 	(controller $Tooltip
-		(bind renderer "isEcoBoost ? 'EconomicBoostHeaderAndAmountTooltip' : 'SignalIconHeaderAndAmountTooltip'")
+		(bind renderer "tooltipRenderer")
 		(args
-			_id = "itemId"
+			_id =					"itemId"
+			_mouseInstruction =		"isSelected || !isInteractive ? {} : { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT, text: mouseInstructionText }"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
 )
 
-(def element ExchangeTargetSlot (_targetSubType:str, _exchangeableType:number)
+(def element ExchangeTargetSlot (_exchangeableType:number)
 	(scope
 		(event evHideInfotip)
-		(macro MOUSE_HANDLER_SCOPE)
+
+		(struct mouseHandler = MOUSE_HANDLER())
+
 		(var isInfotipVisible:bool = false)
+
+		(var isCamouflage:bool =	"_exchangeableType == SC.Common.ALCHEMY_TYPE.CAMOUFLAGE")
+		(var isSignal:bool =		"_exchangeableType == SC.Common.ALCHEMY_TYPE.SIGNAL")
+		(var isEcoBoost:bool =		"_exchangeableType == SC.Common.ALCHEMY_TYPE.ECOBOOST")
 
 		(var alchemyComponent:dhComponent =	"getSingleComponent(CC.alchemy)")
 
-		(var isClickableSlot:bool =		"alchemyComponent.exchangeOptions.length > 1" (event "alchemyComponent.evChanged"))
+		(var isClickableSlot:bool = "!isCamouflage && alchemyComponent.exchangeOptions.length > 1" (event "alchemyComponent.evChanged"))
+
 		(var targetItemId:number =		"alchemyComponent.targetItemId" (event "alchemyComponent.evChanged"))
 		(var isExchangeAvailable:bool =	"targetItemId > 0")
-		(var isEcoBoost:bool =			"_exchangeableType == SC.Common.ALCHEMY_TYPE.ECOBOOST")
 
-		(var itemEntity:dhEntity =			"isEcoBoost	? getPrimaryEntity(CC.ecoBoost, targetItemId) : getPrimaryEntity(CC.signal, targetItemId)")
-		(var itemComponent:dhComponent =	"isEcoBoost ? itemEntity.ecoBoost : itemEntity.signal")
-		(var itemName:str =					"itemComponent.name")
-		(var ecoBoostType:number =			"isEcoBoost ? itemComponent.type : 0")
+		(var itemEntity:dhEntity =			"isEcoBoost		? getPrimaryEntity(CC.ecoBoost, targetItemId) :
+											 isSignal		? getPrimaryEntity(CC.signal, targetItemId)
+															: getPrimaryEntity(CC.exteriorConfig, targetItemId)")
+		(var itemComponent:dhComponent =	"isEcoBoost		? itemEntity.ecoBoost :
+											 isSignal		? itemEntity.signal
+															: itemEntity.exteriorConfig")
+		(var itemName:str =					"itemComponent ? itemComponent.name : ''")
+		(var ecoBoostType:number =			"isEcoBoost && itemComponent ? itemComponent.type : 0")
+		(var exteriorType:number =			"isCamouflage && itemComponent ? itemComponent.type : 0")
+		(var peculiarity:str =				"isCamouflage && itemComponent ? itemComponent.peculiarity : ''")
 
-		(var slotAlpha:number = "	isInfotipVisible	? 0.6 :
-									mouseDown			? 0.6 :
-									rollOver			? 0.75
-														: 0.5")
+		(var tooltipRenderer:str =		"isEcoBoost		? 'EconomicBoostHeaderAndAmountTooltip' :
+										 isSignal		? 'SignalIconHeaderAndAmountTooltip'
+														: 'CamouflageAlchemyTooltip'")
+		(var mouseInstructionText:str =	"isEcoBoost		? 'IDS_ALCHEMY_PICK_ANOTHER_ECOBOOST' :
+										 isSignal		? 'IDS_ALCHEMY_PICK_ANOTHER_SIGNAL'
+														: 'IDS_ALCHEMY_PICK_ANOTHER_CAMOUFLAGE'")
 	)
 
 	(style
+		(align = "center|middle")
 		(width = "TILE_ELEMENT_WIDTH")
 		(height = "TILE_ELEMENT_WIDTH")
 	)
 
 	(block
 		(class $Fullsize)
-		
+
 		(block
-			(bind visible "!isClickableSlot")
 			(class $FullsizeAbsolute)
-			(style
-				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame.png')
-				(scale9grid = 2)
-				(alpha = 0.1)
+
+			(element ControlBackground
+				_mouseDown =			"mouseHandler.mouseDown"
+				_mouseOver =			"mouseHandler.rollOver"
+				_isSelected =			"isInfotipVisible"
+				_isDisabled =			"!isClickableSlot"
+				_hasInnerBackground =	true
 			)
 		)
-		(block
-			(bind visible "isClickableSlot")
-			(class $FullsizeAbsolute)
-			(style
-				(backgroundImage = 'url:../service_kit/frames/64px_not_empty_field.png')
-				(backgroundSize = "cover")
-				(alpha = "slotAlpha")
-			)
-			(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA _trigger="slotAlpha" _alpha="slotAlpha") 
-			
-		)
-		
+
 		(block
 			(controller $Instance renderer='SignalItemView'
-				(bind enabled "!isEcoBoost && isExchangeAvailable")
+				(bind enabled "isSignal && isExchangeAvailable")
 				(args
 					_signalName =	"itemName"
 					_size =			"SIZE.MEDIUM"
@@ -667,12 +911,45 @@
 					_size =			"SIZE.MEDIUM"
 				)
 			)
+
+			(controller $Instance renderer='CamouflageItemView'
+				(bind enabled "isCamouflage && isExchangeAvailable")
+				(args
+					_camouflageId =					"targetItemId"
+					_camoName =						"itemName"
+					_exteriorType =					"exteriorType"
+					_peculiarity =					"peculiarity"
+					_amount =						1
+					_isAmountVisible =				false
+					_exteriorsInStorage =			true
+					_isUnlinkedMSkin =				"isCamouflage"
+					_size =							"SIZE.MEDIUM"
+				)
+			)
 		)
 	)
 
-	(macro MOUSE_HANDLER
-		_enabled =	"isClickableSlot"
-		_soundSet =	"'button_flat'"
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler =		"mouseHandler"
+	)
+
+	(macro STRUCT_SOUND_HANDLER
+		_mouseHandler =		"mouseHandler"
+		_enabled =			"isClickableSlot"
+		_soundSet =			"'button_flat'"
+	)
+
+	(controller $Tooltip
+		(bind renderer "tooltipRenderer")
+		(args
+			_id =					"targetItemId"
+			_showIsExchangeable =	false
+			_showAmountInStorage =	false
+			_mouseInstruction =		"isClickableSlot	? { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT, text: mouseInstructionText }
+														: {}"
+			_isUnlinkedMSkin =		"isCamouflage"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
 
 	(controller $Tooltip
@@ -683,7 +960,7 @@
 			_targetItemId = "targetItemId"
 		)
 
-		(macro VERTICAL_INFOTIP_BEHAVIOUR)
+		(macro VERTICAL_INFOTIP_BEHAVIOUR "1")
 		(macro TOOLTIP_HIDE_ON_EVENT "evHideInfotip")
 
 		(align = "center|bottom")
@@ -732,20 +1009,36 @@
 )
 
 
-(def element AlchemyRateElement (_firstRarity:number, _targetRarity:number)
+(def element AlchemyRateElement (_exchangeableType:number, _firstRarity:number, _targetRarity:number)
 	(scope
+		(var isCamo:bool = "_exchangeableType == SC.Common.ALCHEMY_TYPE.CAMOUFLAGE")
+
 		(var alchemyComponent:dhComponent =	"getSingleComponent(CC.alchemy)")
 		(var rateEntityName:str = "alchemyComponent.rate" (event "alchemyComponent.evChanged"))
 		(struct rate = PULL_PRICE(_entityId = "rateEntityName"	_actionId = "SC.Common.PRICE_ACTION.INFO"))
 	)
+
 	(style
 		(flow = "horizontal")
 		(align = "center|middle")
 		(width = 100%)
 	)
 
-	(element ExchangeableItemAmount
-		_itemInfo = "{ amount: rate.info.finalPrice, rarity: _firstRarity }"
+	(block
+		(controller $Instance renderer='ExchangeableItemAmount'
+			(bind enabled "!isCamo")
+			(args
+				_itemInfo = "{ amount: rate.info.finalPrice, rarity: _firstRarity }"
+			)
+		)
+
+		(controller $Instance renderer='CamouflageAlchemyRate'
+			(bind enabled "isCamo")
+			(args
+				_type =		'expendable'
+				_amount =	"rate.info.finalPrice"
+			)
+		)
 	)
 
 	(tf
@@ -758,20 +1051,33 @@
 		(text = 'IDS_SIGN_EQUAL')
 	)
 
-	(element ExchangeableItemAmount
-		_itemInfo = "{ amount: 1, rarity: _targetRarity }"
+	(block
+		(controller $Instance renderer='ExchangeableItemAmount'
+			(bind enabled "!isCamo")
+			(args
+				_itemInfo = "{ amount: 1, rarity: _targetRarity }"
+			)
+		)
+
+		(controller $Instance renderer='CamouflageAlchemyRate'
+			(bind enabled "isCamo")
+			(args
+				_type =		'permanent'
+				_amount =	1
+			)
+		)
 	)
 )
 
-(def element ExchangeableItemAmount (_itemInfo:dict, _size:number = "SIZE.MEDIUM")
+(def element ExchangeableItemAmount (_itemInfo:dict)
 	(style
 		(flow = "horizontal")
 		(align = "right")
 	)
+
 	(block
 		(tf
-			(bind class "_size == SIZE.LARGE	? '$TextDefaultBold26NM'
-												: '$TextDefaultBoldNM'")
+			(class $TextDefaultBoldNM)
 			(style
 				(marginRight = 3px)
 				(alpha = "TC")

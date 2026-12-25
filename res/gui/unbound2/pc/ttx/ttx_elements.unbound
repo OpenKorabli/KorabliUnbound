@@ -1,18 +1,13 @@
 (def constant INTEGRAL_TTX_ROW_HEIGHT 34)
-(def constant INTEGRAL_TTX_ROW_WIDTH 320)
 
-
-(def element ShipTTXRow (_shipTTX:dhStruct, _title:str, _elementName:str, _module:dhStruct, _isExpanded:bool=true)
+(def element ShipTTXRow (_shipTTX:dhStruct, _title:str, _elementName:str, _module:dhStruct, _isExpanded:bool = true)
 	(scope
-		(event btn_evMouseOver)
-		(event btn_evMouseOut)
-
-		(macro MOUSE_HANDLER_SCOPE "'btn_'")
+		(struct mouseHandler = MOUSE_HANDLER())
 
 		(var sessionPrefsEntity:dhEntity = "getSingleEntity(CC.sessionPreference)")
 		(var TTXSectionExpandedValues:dhStruct = "sessionPrefsEntity.sessionPreference.TTXSectionExpandedStates" (event "sessionPrefsEntity.sessionPreference.evTTXSectionExpandedStatesChanged"))
-		(var expandedLocal:bool = "TTXSectionExpandedValues[_elementName]")
-		(var expanded:bool = "_isExpanded && expandedLocal")
+		(var isExpandedLocal:bool = "TTXSectionExpandedValues[_elementName]")
+		(var isExpanded:bool = "_isExpanded && isExpandedLocal")
 
 		(var integralValueObject:dhStruct = "_module ? _module.integralValue : null")
 		(var integralValue:number = "integralValueObject ? integralValueObject.value : 0")
@@ -21,23 +16,22 @@
 		(var isDeltaNegative:bool = "integralDelta < 0")
 	)
 
-	(bindcall externalCall 'direct.action' "['setSessionPref', {prefName: 'TTXSectionExpandedStates', subName: _elementName, newValue: !expandedLocal}]" watch=false (event "btn_evClicked"))
+	(bindcall externalCall 'direct.action' "['setSessionPref', {prefName: 'TTXSectionExpandedStates', subName: _elementName, newValue: !isExpandedLocal}]" watch=false (event "mouseHandler.evClicked"))
 
 	(style (width = 100%))
 
 	
 	(block
-		(macro MOUSE_HANDLER
-			_prefix = "'btn_'"
-			_soundSet = "'dropdown'"
+		(macro STRUCT_MOUSE_DISPATCHER _mouseHandler = "mouseHandler")
+		(macro STRUCT_SOUND_HANDLER
+			_mouseHandler 	= "mouseHandler"
+			_soundSet 		= "'dropdown'"
 		)
-
-		(dispatch btn_evMouseOver on='mouseOver' args="{isOver: true}")
-		(dispatch btn_evMouseOut on='mouseOut' args="{isOver: false}")
 
 		(style
 			(width = 100%)
 			(height = "INTEGRAL_TTX_ROW_HEIGHT")
+			(backgroundColor = "NO_COLOR")
 			(flow = "horizontal")
 			(align = "middle")
 		)
@@ -53,9 +47,9 @@
 			)
 
 			(element ButtonExpand
-				_isInOverState=		"btn_rollOver && !btn_mouseDown"
-				_isInDownState=		"btn_rollOver && btn_mouseDown"
-				_expanded=			"expandedLocal"
+				_isInOverState = "mouseHandler.rollOver && !mouseHandler.mouseDown"
+				_isInDownState = "mouseHandler.rollOver && mouseHandler.mouseDown"
+				_expanded = "isExpandedLocal"
 			)
 		)
 
@@ -67,9 +61,13 @@
 				(paddingRight = "M")
 			)
 
-			(element ShipParameterIntegral
-				_title = "_title"
-				_value = "integralValueObject"
+			(block
+				(style (width = 100%))
+
+				(element ShipParameterIntegral
+					_title = "_title"
+					_value = "integralValueObject"
+				)
 			)
 
 			(hblock
@@ -106,7 +104,7 @@
 	(block
 		(style
 			(width = 100%)
-			(ubScaleY = "expanded ? 1 : 0")
+			(ubScaleY = "isExpanded ? 1 : 0")
 		)
 
 		(block
@@ -116,17 +114,17 @@
 		)
 
 		(controller $Animation
-			(bindcall play to="{ubScaleY:0}" duration=0.5 easing="Easing.quint_out" action="kill" (bind enabled "!expanded"))
-			(bindcall play to="{ubScaleY:1}" duration=0.5 easing="Easing.quint_out" action="kill" (bind enabled "expanded"))
+			(bindcall play to="{ubScaleY:0}" duration=0.5 easing="Easing.quint_out" action="kill" (bind enabled "!isExpanded"))
+			(bindcall play to="{ubScaleY:1}" duration=0.5 easing="Easing.quint_out" action="kill" (bind enabled "isExpanded"))
 		)
 		(controller $Animation
-			(bindcall play to="{visible:false}" delay=0.1 duration=0.3 easing="Easing.quint_out" action="kill" (bind enabled "!expanded"))
-			(bindcall play to="{visible:true}" duration=0.3 easing="Easing.quint_out" action="kill" (bind enabled "expanded"))
+			(bindcall play to="{visible:false}" delay=0.1 duration=0.3 easing="Easing.quint_out" action="kill" (bind enabled "!isExpanded"))
+			(bindcall play to="{visible:true}" duration=0.3 easing="Easing.quint_out" action="kill" (bind enabled "isExpanded"))
 		)
 
 		(controller $Instance
-			(renderer = "_elementName")
 			(bind enabled "_isExpanded")
+			(bind renderer "_elementName")
 			(args
 				_shipTTX = "_shipTTX"
 			)
@@ -196,15 +194,19 @@
 	)
 
 	(block
-		(class $TTXValueContainer)
+		(class $TTXLineValuePos)
 		(element IntegralTTXValue
 			_valueEntry = "_value"
 		)
 	)
 )
 
-(def element SimpleTTXTooltip (_headerText:str, _descriptionText:str)
-	(style (width = "TTX_TOOLTIP_WIDTH"))
+(def element SimpleTTXTooltip (_headerText:str, _descriptionText:str, _fromComparison:bool=false)
+	(style
+		(width = "TTX_TOOLTIP_WIDTH")
+		(bind paddingRight "_fromComparison ? M : 0px")
+		(bind paddingLeft"_fromComparison ? M : 0px")
+	)
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
 	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
@@ -221,7 +223,7 @@
 		(var portElementsVisibility:dhComponent =		"portElementsVisibilityEntity.portElementsVisibility")
 		(var isRouteWithExcursion:bool =			"portElementsVisibility.excursionVisible"		(event "portElementsVisibility.evExcursionVisibleChanged"))
 
-		(var excursionOffTag:bool =		"(_shipTTX.tagsMask & (1 << SC.Ships.SHIP_TAG.EXCURSION_OFF)) != 0")
+		(var excursionOffTag:bool =		"(_shipTTX.tagsMask?:0 & (1 << SC.Ships.SHIP_TAG.EXCURSION_OFF)) != 0")
 		(var excursionEnabled:bool =	"isRouteWithExcursion && !excursionOffTag")
 	)
 	(style (width = 100%))

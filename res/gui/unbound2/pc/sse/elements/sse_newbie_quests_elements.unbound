@@ -23,27 +23,47 @@
 	SC.Ui_styles.SIZE.LARGE:	{ width: 480px, height: 350px, marginTop: 128px },
 })
 
-(def element SseNewbieQuestsChild ()
+(def element SseNewbieQuestsChild (_configID:str)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
-		(struct progression = GET_NQ_PROGRESSION_COMPLETION_INFO())
-		(struct finalReward = GET_NQ_FINAL_REWARD_TYPE())
+		(event evBroadcastSelectedItemUpwards)
+		(event evBroadcastSelectedCategoryDownwards)
+		(struct config = GET_NQ_WINDOW_INFO(_configID = "_configID"))
+		(struct finalReward = GET_NQ_FINAL_REWARD_TYPE(_configID = "_configID"))
+		(var hasCustomCompletedScreen:bool = "finalReward.isShipReward || !finalReward.isSingleReward")
+		(var questsWindowRenderer:str = "config.isCompleted && hasCustomCompletedScreen	? 'NewbieQuestsCustomCompletedScreen'
+																						: 'NewbieQuestsTasksContent'")
 	)
 	(class $Fullsize)
 	(style (flow = "horizontal"))
 
 	(controller $Instance
-		(bind renderer "progression.isCompleted ? 'NewbieQuestsDoneContent' : 'NewbieQuestsTasksContent'")
+		(bind renderer "questsWindowRenderer")
 		(args
-			_isShipReward = "finalReward.isShipReward"
+			_configID = "_configID"
+		)
+	)
+
+	(controller $Animation
+		(bindcall play
+			keyframes = "[
+				{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
+				{ time:0.1,		to:{ alpha:0, visualOffsetY: 10px }},
+				{ time:0.25,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
+			]"
+			action = "kill"
+			(event "evBroadcastSelectedItemUpwards")
+			(event "evBroadcastSelectedCategoryDownwards")
 		)
 	)
 )
 
-(def element NewbieQuestsTasksContent (_isShipReward:bool)
+(def element NewbieQuestsTasksContent (_configID:str = '')
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
-		(var notDoneNewbieQuestsCollection:dhCollection = "getCollectionByPath(CC.newbieQuest, 'notDone.sorted')")
+		(struct config = GET_NQ_WINDOW_INFO(_configID = "_configID"))
+
+		(var notDoneNewbieQuestsCollection:dhCollection = "getCollectionByPath(CC.newbieQuest, 'notDone.byConfigID.' + _configID)")
 		(var notDoneNewbieQuestsLen:number = "notDoneNewbieQuestsCollection.length ?: 0")
 
 		(var shownNewbieQuestsLen:number = "min(notDoneNewbieQuestsLen, TOTAL_NEWBIE_QUESTS_TO_DISPLAY)")
@@ -52,6 +72,9 @@
 		(var curAccountLevel:number = "accountLevelEntity.accountLevel.level" (event "accountLevelEntity.accountLevel.evLevelChanged"))
 		(var maxAccountLevel:number = "accountLevelEntity.accountLevelPoints.maxLevelEnabled" (event "accountLevelEntity.accountLevelPoints.evMaxLevelEnabledChanged"))
 		(var isMaxLevel:bool = "curAccountLevel == maxAccountLevel")
+
+		(struct stageSize = STAGE_SIZE())
+		(var hasScroll:bool = "stageSize.width < 1600")
 	)
 
 	(class $Fullsize)
@@ -66,20 +89,23 @@
 			(bottom = 0px)
 			(width = 100%)
 		)
-		(element NewbieQuestsThresholdsHolder)
+		(element NewbieQuestsThresholdsHolder
+			_configID = "_configID"
+		)
 	)
 
 	(block
 		(macro DEFAULT_MODAL_WINDOW_CACHED_ANIMATION 1)
-		(style (width = {1280: 464px, 1920: 610px}))
+		(style (width = {1280: 500px, 1920: 610px}))
 		(tf
+			(bind name 'newbie_quests_header')
 			(class $TextDefaultBold36NM)
 			(style
 				(marginBottom = "{ 720:M, 1080:MS }")
 				(width = 100%)
 				(alpha = "TA")
 			)
-			(text = 'IDS_NEWBIE_QUESTS_HEADER')
+			(bind text "config.isCompleted && config.titleDone ? toUpper(config.titleDone) : toUpper(config.title)")
 		)
 
 		(tf
@@ -89,29 +115,42 @@
 				(marginBottom = "{ 720:MS, 1080:L }")
 				(alpha = "TC")
 			)
-			(bind text "_isShipReward ? 'IDS_NEWBIE_QUESTS_SHIP_REWARD_DESC' : 'IDS_NEWBIE_QUESTS_RETURN_REWARD_DESC'"
-			)
+			(bind text "config.isCompleted && config.descriptionDone ? config.descriptionDone : config.description")
 		)
 	)
 
-	(block
+	(scrollArea
 		(macro DEFAULT_MODAL_WINDOW_CACHED_ANIMATION 1.5)
+		(bind visible "!config.isCompleted")
 		(style
-			(flow = "tile_horizontal")
-			(maxWidth = 864px)
-			(gap = "{ 1280:S, 1920:SXS, dimension:HORIZONTAL }")
+			(bind width "hasScroll ? 432px : 864px")
+			(bind maxHeight "hasScroll ? 250px : 100%")
 		)
-		(controller $Repeat renderer='NewbieQuestCardSimple' name='NewbieQuestCardSimpleContainer'
-			(bind count "shownNewbieQuestsLen")
-			(args
-				_questEntity = "notDoneNewbieQuestsCollection[$index]"
+
+		(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+			_wheelScrollAcceleration = "0.8"
+		)
+
+		(content
+			(style
+				(flow = "tile_horizontal")
+				(width = 100%)
+				(gap = "{ 1280:S, 1920:SXS, dimension:HORIZONTAL }")
 			)
-		)
-		(block
-			(controller $Instance renderer='NewbieQuestToBeUnlockedCard'
-				(bind enabled "!isMaxLevel && shownNewbieQuestsLen < TOTAL_NEWBIE_QUESTS_TO_DISPLAY")
+			(controller $Repeat renderer='NewbieQuestCardSimple' name='NewbieQuestCardSimpleContainer'
+				(bind enabled "!config.isCompleted")
+				(bind count "shownNewbieQuestsLen")
 				(args
-					_curAccountLevel = "curAccountLevel"
+					_questEntity = "notDoneNewbieQuestsCollection[$index]"
+				)
+			)
+
+			(block
+				(controller $Instance renderer='NewbieQuestToBeUnlockedCard'
+					(bind enabled "!config.isCompleted && !isMaxLevel && shownNewbieQuestsLen < TOTAL_NEWBIE_QUESTS_TO_DISPLAY")
+					(args
+						_curAccountLevel = "curAccountLevel"
+					)
 				)
 			)
 		)
@@ -126,18 +165,19 @@
 			_focusIndex = 1
 			_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
 			_label = 'IDS_NEWBIE_QUESTS_FULL_LIST'
-			_methods =	"[{	type: 'inputMapping.onAction',
-							name: 'navigateTo',
-							args: { route: SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS_FULL_LIST }
+			_methods =	"[{	type: 'inputMapping.onRequest',
+							name: 'openNewbieQuestsFullList',
+							args: { _configID: _configID }
 						}]"
 		)
 	)
 )
 
-(def element NewbieQuestsDoneContent (_isShipReward:bool)
+(def element NewbieQuestsCustomCompletedScreen (_configID:str)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
-		(var newbieQuestsThresholdCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsThreshold, 'sorted')")
+		(struct config = GET_NQ_WINDOW_INFO(_configID = "_configID"))
+		(struct finalReward = GET_NQ_FINAL_REWARD_TYPE(_configID = "_configID"))
 	)
 	(class $Fullsize)
 	(macro DEFAULT_MODAL_WINDOW_CACHED_ANIMATION 1)
@@ -151,7 +191,7 @@
 				(width = 100%)
 				(alpha = "TA")
 			)
-			(text = 'IDS_NEWBIE_QUESTS_DONE_HEADER')
+			(bind text "toUpper(config.titleDone) ?: toUpper(config.title)")
 		)
 
 		(tf
@@ -161,8 +201,7 @@
 				(width = 100%)
 				(alpha = "TC")
 			)
-			(bind text "_isShipReward ? 'IDS_NEWBIE_QUESTS_DONE_SHIP_REWARD_DESC' : 'IDS_NEWBIE_QUESTS_DONE_RETURN_REWARD_DESC'"
-			)
+			(bind text "config.descriptionDone ?: config.description")
 		)
 	)
 
@@ -171,7 +210,7 @@
 		_focusIndex = 1
 		_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
 		_label = 'IDS_NEWBIE_QUESTS_FULL_LIST'
-		_methods = "[{ type: 'inputMapping.onAction', name: 'navigateTo', args: {route: SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS_FULL_LIST}}]"
+		_methods = "[{ type: 'inputMapping.onRequest', name: 'openNewbieQuestsFullList', args: {_configID: _configID}}]"
 	)
 
 	(block
@@ -179,19 +218,21 @@
 		(style
 			(align = "center|bottom")
 			(bottom = 25px)
+			(bind marginLeft "finalReward.isShipReward ? 0px : -180px")
 		)
 		(controller $Instance renderer='NewbieQuestsFinalReward'
 			(args
-				_thresholdEntity = "newbieQuestsThresholdCollection.getEntityAtIndex(newbieQuestsThresholdCollection.length-1)"
+				_thresholdEntity = "finalReward.finalThresholdEntity"
 				_isDoneScreen = true
 			)
 		)
 	)
 )
 
-(def element NewbieQuestsThresholdsHolder ()
+(def element NewbieQuestsThresholdsHolder (_configID:str)
 	(scope
-		(struct thresholsInfo = GET_NQ_THRESHOLDS_INFO())
+		(struct thresholsInfo = GET_NQ_THRESHOLDS_INFO(_configID = "_configID"))
+		(var currentThresholdIndex:number = "thresholsInfo.newbieQuestsConfig ? min(thresholsInfo.completedThresholds, thresholsInfo.thresholdCollectionLen - 1) : 0")
 	)
 	(style
 		(flow = "horizontal")
@@ -201,7 +242,7 @@
 
 	(block
 		(style
-			(width = 100%)
+			(maxWidth = 100%)
 			(marginBottom = "S")
 		)
 		(hblock
@@ -225,7 +266,7 @@
 				)
 
 				(controller $Tooltip
-					(renderer='NewbieQuestsProgressionTooltip')
+					(renderer='NewbieQuestsInfoTooltip')
 					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 				)
 			)
@@ -255,7 +296,7 @@
 						(marginRight = "XXS")
 						(alpha = "TA")
 					)
-					(bind text "thresholsInfo.completedThresholds + 1")
+					(bind text "currentThresholdIndex + 1")
 				)
 				(tf
 					(class $TextDefaultNM)
@@ -295,7 +336,7 @@
 
 		(scrollArea
 			(style
-				(width = 100%)
+				(maxWidth = 100%)
 				(height = 115px)
 				(backgroundColor = "NO_COLOR")
 			)
@@ -308,12 +349,12 @@
 			)
 
 			(repeatController = 'NewbieQuestsThresholds')
-			(bindcall scrollTo init=false watch=false on='addedToStage' index="thresholsInfo.completedThresholds")
+			(bindcall scrollTo init=false watch=false on='addedToStage' index="currentThresholdIndex")
 
 			(content
-				(class $Fullsize)
 				(style
 					(flow = "horizontal")
+					(height = 100%)
 					(paddingBottom = "M")
 				)
 
@@ -333,7 +374,7 @@
 	)
 )
 
-(def element NewbieQuestsProgressionTooltip ()
+(def element NewbieQuestsInfoTooltip ()
 	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
 
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
@@ -364,12 +405,10 @@
 															: SC.Ui_styles.SIZE.MEDIUM")
 	)
 
-	(style (bind marginLeft "isShipReward || !_isDoneScreen ? 0px : -180px"))
-
 	(controller $Instance
 		(bind renderer "isMultipleRewards	? 'NewbieQuestsBagReward' :
 						isShipReward		? 'NewbieQuestsShipReward'
-											: 'NewbieQuestsLootboxReward'")
+											: 'NewbieQuestsGeneralReward'")
 		(args
 			_thresholdEntity =	"_thresholdEntity"
 			_isDoneScreen =		"_isDoneScreen"
@@ -380,7 +419,9 @@
 
 (def element NewbieQuestsBagReward (_thresholdEntity:dhEntity, _isDoneScreen:bool = false, _size:number = "SC.Ui_styles.SIZE.MEDIUM")
 	(scope
-		(var isClaimed:bool = "_thresholdEntity.newbieQuestsThreshold.isClaimed" (event "_thresholdEntity.newbieQuestsThreshold.evChanged"))
+		(var configComponent:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, _thresholdEntity.newbieQuestsThreshold.configID)")
+		(var isClaimed:bool = "configComponent.isFinalRewardClaimed" (event "configComponent.evChanged"))
+
 		(var rewardsPageUrl:str = "_thresholdEntity.newbieQuestsThreshold.rewardsPageUrl")
 		(var isSmall:bool = "_size == SC.Ui_styles.SIZE.SMALL")
 	)
@@ -456,7 +497,7 @@
 					_defaultFocused = true
 					_methods = "[	{	type: 'inputMapping.onAction',
 										name: 'claimFinalReward',
-										args: {}}
+										args: { configID: configComponent.id }}
 								]"
 				)
 			)
@@ -518,129 +559,68 @@
 	)
 )
 
-(def element NewbieQuestsLootboxReward (_thresholdEntity:dhEntity, _isDoneScreen:bool = false, _size:number = "SC.Ui_styles.SIZE.MEDIUM")
+(def element NewbieQuestsGeneralReward (_thresholdEntity:dhEntity)
 	(scope
 		(var rewardId:number = "_thresholdEntity.newbieQuestsThreshold.rewards[0]")
 		(var rewardComponent:dhComponent = "getEntity(rewardId).rewardComponent")
 		(var isClaimed:bool = "_thresholdEntity.newbieQuestsThreshold.isClaimed" (event "_thresholdEntity.newbieQuestsThreshold.evChanged"))
-		(var isSmall:bool = "_size == SC.Ui_styles.SIZE.SMALL")
 
+		(var isLootbox:bool = "rewardComponent.type == SC.Common.REWARD_TYPE.LOOTBOX")
 		(var isLinkAvailable:bool = "rewardComponent.params.isLinkAvailable")
-
-		(var rewardItem:dict = "{	id: rewardComponent.id,
-									amount: rewardComponent.amount,
-									name: rewardComponent.name,
-									type: rewardComponent.type,
-									subtype: rewardComponent.subtype,
-									params: rewardComponent.params,
-									isPRMP: rewardComponent.isPRMP }")
 	)
+
 	(style
 		(align = "center|bottom")
-		(bind width "NEWBIE_QUEST_BOX_REWARD_SIZE[_size]")
-		(bind height "NEWBIE_QUEST_BOX_REWARD_SIZE[_size]")
-		(bind marginBottom "isSmall ? 16px : 0px")
+		(marginRight = "{ 1280:127px, 1920:272px }")
+		(marginLeft = "{ 1280:SXS, 1920:MS }")
 	)
 
 	(block
-		(class $FullsizeAbsolute)
-		(style
-			(backgroundSize = "fill")
-			(bind bottom "isSmall ? -L : 0px")
-			(bind backgroundImage "'url:../sse/newbie_quest/' + rewardItem.subtype + '.png'")
+		(style (marginBottom = "M"))
+		(element RewardBig
+			_rewardEntityId = "rewardId"
 		)
 	)
 
-	(block
-		(style
-			(height = 106px)
-			(bind align "_isDoneScreen ? center|top : center|bottom")
-			(bind marginBottom "_isDoneScreen || isSmall ? -S : 0")
-		)
-
-		(tf
-			(class $TextDefaultBold24NM)
-			(style (alpha = "TA"))
-			(bind text "'IDS_REWARD_LOOTBOX_' + rewardItem.subtype + '_TITLE'")
-		)
-
-		(tf
-			(bind visible "!isClaimed")
-			(class $TextDefault18NM)
-			(style
-				(marginTop = "M")
-				(alpha = "TC")
-			)
-			(bind text "rewardItem.params.isPremium ? 'IDS_LOOTBOX_PREMIUM' : 'IDS_LOOTBOX'")
-		)
-
-		(block
-			(bind visible "!_isDoneScreen && isLinkAvailable")
-			(style (marginTop = "M"))
-
-			(controller $Instance renderer='DefaultButton'
-				(bind enabled "!_isDoneScreen && isLinkAvailable")
-				(args
-					_name = 'aboutRewardButton'
-					_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
-					_size = "SIZE.MEDIUM"
-					_width = 130px
-					_label = 'IDS_NEWBIE_QUEST_ABOUT_REWARD'
-					_methods = "[{	type: 'inputMapping.onAction',
-									name: 'navigateTo',
-									args: {	route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
-											data: { url: SC.Ui_windows.GUI_URL.LOOTBOX_CONTENTS, lootboxId: rewardComponent.id } } }]"
-				)
-			)
-		)
-
-		(block
-			(bind visible "_isDoneScreen")
-			(style (marginTop = "M"))
-
-			(controller $Instance renderer='DefaultButton'
-				(bind enabled "!isClaimed && _isDoneScreen")
-				(args
-					_width = 186px
-					_size = "SIZE.LARGE"
-					_label = 'IDS_NEWBIE_QUEST_CLAIM_REWARD'
-					_enabled = true
-					_focusIndex = 1
-					_defaultFocused = true
-					_methods = "[	{	type: 'inputMapping.onAction',
-										name: 'claimFinalReward',
-										args: {}}
-								]"
-				)
-			)
-
-			(controller $Instance renderer='StatusLine'
-				(bind enabled "isClaimed && _isDoneScreen")
-				(args
-					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.CHECK"
-					_text =				'IDS_NEWBIE_QUESTS_FINAL_REWARD_CLAIMED'
-					_textClass =		'$TextDefault18NM'
-				)
-			)
-		)
+	(element RewardTitle
+		_rewardEntityId = "rewardId"
+		_fontClass = '$TextDefaultBold24NM'
+		_showSubtype = "!isClaimed"
+		_subtypeFontClass = '$TextDefault18NM'
+		_alignStyle = "center"
 	)
 
-	
 	(block
-		(class $MiddleAlignedAbsolutely)
-		(style
-			(backgroundColor = "NO_COLOR")
-			(bind width "NEWBIE_QUEST_BOX_REWARD_TOOLTIP_BLOCK_SIZE[_size].width")
-			(bind height "NEWBIE_QUEST_BOX_REWARD_TOOLTIP_BLOCK_SIZE[_size].height")
-			(bind marginTop "NEWBIE_QUEST_BOX_REWARD_TOOLTIP_BLOCK_SIZE[_size].marginTop")
-		)
+		(bind visible "isClaimed")
+		(style (marginTop = "M"))
 
-		(controller $Tooltip
-			(renderer = 'RewardLootboxTooltip')
+		(controller $Instance renderer='StatusLine'
+			(bind enabled "isClaimed")
 			(args
-				_rewardItem = "rewardItem"
+				_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.CHECK"
+				_text =				'IDS_NEWBIE_QUESTS_FINAL_REWARD_CLAIMED'
+				_textClass =		'$TextDefault18NM'
 			)
-			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(bind visible "isLootbox && isLinkAvailable")
+		(style (marginTop = "M"))
+
+		(controller $Instance renderer='DefaultButton'
+			(bind enabled "isLootbox && isLinkAvailable")
+			(args
+				_name = 'aboutRewardButton'
+				_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+				_size = "SIZE.MEDIUM"
+				_width = 130px
+				_label = 'IDS_NEWBIE_QUEST_ABOUT_REWARD'
+				_methods = "[{	type: 'inputMapping.onAction',
+								name: 'navigateTo',
+								args: {	route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
+										data: { url: SC.Ui_windows.GUI_URL.LOOTBOX_CONTENTS, lootboxId: rewardComponent.id } } }]"
+			)
 		)
 	)
 )
@@ -648,12 +628,15 @@
 (def element NewbieQuestsShipReward (_thresholdEntity:dhEntity, _isDoneScreen:bool = false, _size:number = "SC.Ui_styles.SIZE.MEDIUM")
 	(scope
 		(var rewardId:number = "_thresholdEntity.newbieQuestsThreshold.rewards[0]")
-		(var isClaimed:bool = "_thresholdEntity.newbieQuestsThreshold.isClaimed" (event "_thresholdEntity.newbieQuestsThreshold.evChanged"))
 		(var rewardEntity:dhEntity = "getEntity(rewardId)")
 		(var shipId:number = "rewardEntity.rewardComponent.id")
 		(var shipEntity:dhEntity = "getPrimaryEntity(CC.ship, shipId)")
 		(var shipInfo:dhComponent = "shipEntity.ship")
 		(var shipName:str = "shipInfo.shortName" (event "shipInfo.evCurrentSkinChanged") (event "shipInfo.evUpdate"))
+
+		(var configID:str = "_thresholdEntity.newbieQuestsThreshold.configID")
+		(var configComponent:dhComponent = "getPrimaryComponent(CC.newbieQuestsConfig, configID)")
+		(var isClaimed:bool = "configComponent.isFinalRewardClaimed" (event "configComponent.evChanged"))
 	)
 
 	(style
@@ -730,7 +713,7 @@
 				_defaultFocused = true
 				_methods = "[	{	type: 'inputMapping.onAction',
 									name: 'claimFinalReward',
-									args: {}}
+									args: { configID: configID }}
 							]"
 			)
 		)
@@ -757,8 +740,8 @@
 
 	(style
 		(align = "center|middle")
-		(height = "{ 720:104px, 1080:112px }")
-		(width = "{ 1280:360px, 1920:424px }")
+		(height = 125px)
+		(width = 424px)
 	)
 
 	(block
@@ -774,6 +757,19 @@
 			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
 			(borderRadius = "XS")
 			(alpha = "NQ_SIMPLE_CARD_HOVER_THUMB_ALPHA[SC.Ui_styles.BUTTON_STATE.UP]")
+		)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(alpha = "CAMPAIGN_BORDER_TASK_STATE_ALPHA[SC.Ui_styles.BUTTON_STATE.UP]")
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame_rounded.png')
+				(scale9grid = 4)
+			)
 		)
 	)
 
@@ -813,17 +809,19 @@
 
 		(struct pinnedTasks = GET_PINNED_TASKS())
 
-		(var questId:number = "_questEntity.id")
+		(var questEntityId:number = "_questEntity.id")
 		(var questComponent:dhComponent = "_questEntity.newbieQuest")
+		(var conditionSetEntityID:number = "questComponent.conditionSetEntityID")
 
-		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, _questEntity.newbieQuest.index)")
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questComponent.id)")
 		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
-		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evChanged"))
+		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evPinnedAtChanged"))
 
 		(var isSingleBattle:bool = "questComponent.isSingleBattle")
+		(var isDefaultType:bool = "questComponent.configType == SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT" (event "questComponent.evChanged"))
 		(var progressMax:number = "sseCoreEntity.progress.max" (event "sseCoreEntity.progress.evChanged"))
 		(var hasHint:bool = "toBool(questComponent.guidingTipId)" (event "questComponent.evChanged"))
-		(var isProgressBarVisible:bool = "!hasHint && !isSingleBattle && progressMax > 1")
+		(var isProgressBarVisible:bool = "!isSingleBattle && progressMax > 1")
 
 		(var isNewMarkerVisible:bool = "_questEntity.hasComponent(CC.newItem)")
 
@@ -846,6 +844,7 @@
 
 	(macro MOUSE_EVENTS_DISPATCHER)
 	(macro MOUSE_EVENTS_DISPATCHER "'icon_pinned_'")
+	(macro SOUND_HANDLER "'button_modernization_Item'")
 	(macro MOUSE_LMB_EXTERNAL_CALL_REPEAT
 		_methods = "hint_button_rollOver	?	[]
 											:	[
@@ -866,12 +865,12 @@
 													}
 												]"
 	)
-	(bindcall externalCall "isNewMarkerVisible ? 'inputMapping.onAction' : ''" "['makeSeen', {entityId: questId}]" init=false watch=false on='rollOver')
+	(bindcall externalCall "isNewMarkerVisible ? 'inputMapping.onAction' : ''" "['makeSeen', {entityId: questEntityId}]" init=false watch=false on='rollOver')
 
 	(style
 		(flow = "horizontal")
-		(height = "{ 720:104px, 1080:112px }")
-		(width = "{ 1280:368px, 1920:424px }")
+		(height = 125px)
+		(width = 424px)
 	)
 
 	(block
@@ -890,6 +889,36 @@
 		)
 	)
 
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundColor = "NO_COLOR")
+			(alpha = "CAMPAIGN_BORDER_TASK_STATE_ALPHA[nqCard.backgroundState]")
+		)
+
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger	= "nqCard.backgroundState"
+			_alpha		= "CAMPAIGN_BORDER_TASK_STATE_ALPHA[nqCard.backgroundState]"
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame_rounded.png')
+				(scale9grid = 4)
+			)
+
+			(controller $Tooltip
+				(renderer = 'NewbieQuestCardTooltip')
+				(bind enabled "!isDefaultType")
+				(args
+					_questEntityId = "questEntityId"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+			)
+		)
+	)
+
 	(block 
 		(style
 			(marginLeft = "M")
@@ -897,7 +926,7 @@
 		)
 
 		(element SseTypeIconWithPin
-			_nqEntityId = "questId"
+			_nqEntityId = "questEntityId"
 			_isPinned = "isPinnedTask"
 			_isPinShown = "isPinShown"
 			_isBig = false
@@ -907,14 +936,16 @@
 	(hblock
 		(style
 			(width = 100%)
-			(padding = "M")
+			(padding = "SXS")
 		)
 
 		(block
 			(style (width = 100%))
 			(tf
 				(class $TextDefaultBold18NM)
+				(bind visible "!conditionSetEntityID")
 				(style
+					(hitTest = false)
 					(width = 100%)
 					(elideMode = true)
 					(alpha = "TA")
@@ -922,35 +953,52 @@
 				)
 				(bind text "questComponent.title")
 			)
+
 			(block
-				(macro MOUSE_EVENTS_DISPATCHER "'hint_button_'")
 				(style
+					(hitTest = false)
 					(width = 100%)
-					(bind marginTop "hasHint ? M : 0px")
 				)
-				(controller $Instance renderer='ShowHintButton'
-					(bind enabled "hasHint")
+				(controller $Instance renderer='NewbieQuestsTaskDescription'
+					(bind enabled "conditionSetEntityID")
 					(args
-						_questId = "questId"
+						_questEntityId = "questEntityId"
 					)
 				)
 			)
+
 			(block
 				(style
+					(hitTest = false)
 					(width = 100%)
-					(bind marginTop "isProgressBarVisible ? SXS : 0px")
+					(bind marginTop "isProgressBarVisible ? 5px : 0px")
 				)
 				(controller $Instance renderer='NewbieQuestProgress'
 					(bind enabled "isProgressBarVisible")
 					(args
-						_questId = "questId"
+						_questEntityId = "questEntityId"
+					)
+				)
+			)
+
+			(block
+				(macro MOUSE_EVENTS_DISPATCHER "'hint_button_'")
+				(style
+					(width = 100%)
+					(bind marginTop "hasHint ? 12px : 0px")
+				)
+				(controller $Instance renderer='ShowHintButton'
+					(bind enabled "hasHint")
+					(args
+						_questEntityId = "questEntityId"
 					)
 				)
 			)
 		)
 
 		(element SingleNewbieQuestReward
-			_questId = "questId"
+			_questEntityId = "questEntityId"
+			_withTooltip = "isDefaultType"
 		)
 	)
 
@@ -967,7 +1015,210 @@
 	)
 )
 
-(def element NewbieQuestCardFull (_questEntity:dhEntity)
+(def element NewbieQuestCardTooltip (_questEntityId:number = 0)
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
+		(var questComponent:dhComponent = "questEntity.newbieQuest")
+		(var title:str = "questComponent.title")
+
+		(var conditionSetEntityID:number = "questComponent.conditionSetEntityID" (event "questComponent.evChanged"))
+		(var sseConditionEntity:dhEntity = "getEntity(conditionSetEntityID)")
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
+		(var isAggregator:bool = "conditionCategory == SC.Sse.SSE_CONDITION_CATEGORY.COMPLETE_TASK")
+
+		(var battleTypes:array = "sseConditionEntity.battleTypesView.viewList" (event "sseConditionEntity.battleTypesView.evBattleTypesViewChanged"))
+		(var shipRestrictions:array = "sseConditionEntity.shipListRestrictions.selectedFilters" (event "sseConditionEntity.shipListRestrictions.evUpdate"))
+		(var isSseConditionsBlockVisible:bool = "(battleTypes.length > 0 || shipRestrictions.length > 0) && !isAggregator")
+	)
+	(style (width = "BANNER_TOOLTIP_WIDTH"))
+	(name = 'NewbieQuestCardTooltip')
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "title"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element NewbieQuestsCategoryStatus
+			_configID = "questComponent.configID"
+			_isAutoWidth = false
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isSseConditionsBlockVisible")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemSseConditions'
+				(bind enabled "isSseConditionsBlockVisible")
+				(args
+					_conditionId = "conditionSetEntityID"
+				)
+			)
+		)
+	)
+)
+
+(def element NewbieQuestCardPostBattleSimple (	_questEntity:dhEntity,
+												_selectedId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+												_battleTaskStatus:number = "SC.Common.BATTLE_TASK_STATUS.OK")
+	(scope
+		(macro HIGH_CONTRAST_DATA_SCOPE)
+
+		(struct pinnedTasks = GET_PINNED_TASKS())
+
+		(var questEntityId:number = "_questEntity.id")
+		(var questComponent:dhComponent = "_questEntity.newbieQuest")
+
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, _questEntity.newbieQuest.index)")
+		(var isComplitableInLastBattle:bool = "_battleTaskStatus == SC.Common.BATTLE_TASK_STATUS.OK")
+
+		(var isSingleBattle:bool = "questComponent.isSingleBattle")
+		(var progressMax:number = "sseCoreEntity.progress.max" (event "sseCoreEntity.progress.evChanged"))
+		(var isProgressBarVisible:bool = "!isSingleBattle && progressMax > 1 && isComplitableInLastBattle")
+
+		(var rewardId:number = "_questEntity.newbieQuest.rewards[0]")
+		(var rewardComponent:dhComponent = "getEntity(rewardId).rewardComponent")
+		(var rewardCategory:str = "rewardComponent.category")
+
+		(struct mouseHandler = MOUSE_HANDLER())
+		(var isSelected:bool = "sseCoreEntity.id == _selectedId")
+
+		(var backgroundState:number = "	isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+										mouseHandler.mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
+										mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+																: SC.Ui_styles.BUTTON_STATE.UP")
+
+	)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_DISPATCH_HANDLER
+		_mouseHandler = "mouseHandler"
+		_enabled = "!isSelected"
+		_dispatchedEv = "'evBroadcastSelectedItemUpwards'"
+		_dispatchParams = "{ sseId: sseCoreEntity.id }"
+	)
+
+	(style
+		(flow = "horizontal")
+		(width = "{ 1280:332px, 1920:448px } ")
+		(minHeight = 82px)
+		(bind alpha "isComplitableInLastBattle ? 1 : 0.5")
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(element BlurMapRoundedWithContrastPanel)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(element SseCardInteractiveBackground
+			_state = "backgroundState"
+			_pinState = "SC.Ui_styles.BUTTON_STATE.SELECTED"
+		)
+	)
+
+	(block 
+		(style
+			(marginLeft = "M")
+			(marginTop = "M")
+		)
+
+		(element SseTypeIcon
+			_nqEntityId = "questEntityId"
+		)
+	)
+
+	(hblock
+		(style
+			(padding = "M")
+			(width = 100%)
+			(minHeight = 82px)
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(paddingRight = "S")
+			)
+			(tf
+				(class $TextDefaultBold18NM)
+				(style
+					(width = 100%)
+					(elideMode = true)
+					(alpha = "TA")
+					(bind maxHeight "isProgressBarVisible ? 50px : 80px")
+				)
+				(bind text "questComponent.title")
+			)
+
+			(block
+				(style
+					(width = 100%)
+					(bind marginTop "!isComplitableInLastBattle ? SXS : 0px")
+				)
+				(controller $Instance renderer='StatusLine'
+					(bind enabled "!isComplitableInLastBattle")
+					(args
+						_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+						_text =				"'IDS_' + SC.Common.BATTLE_TASK_STATUS.VALUE_TO_NAME[_battleTaskStatus]"
+						_width =			100%
+					)
+				)
+			)
+
+			(block
+				(bind visible "isProgressBarVisible")
+				(style
+					(width = 100%)
+					(marginTop = "SXS")
+				)
+				(controller $Instance renderer='NewbieQuestProgress'
+					(bind enabled "isProgressBarVisible")
+					(args
+						_questEntityId = "questEntityId"
+					)
+				)
+			)
+		)
+
+		(block
+			(style
+				(height = 100%)
+				(align = "middle")
+			)
+
+			(block
+				(class $Fullsize)
+				(style
+					(width = 48px)
+					(height = 48px)
+					(bind backgroundImage "'url:../reward_categories/' + rewardCategory + '.png'")
+				)
+
+				(controller $Tooltip
+					(renderer = 'NewbieQuestRewardsTooltip')
+					(args
+						_questEntityId = "questEntityId"
+					)
+					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+				)
+			)
+		)
+	)
+)
+
+(def element NewbieQuestCardFull (_questEntity:dhEntity, _isPinnedForBattle:bool = false)
 	(scope
 		(macro MOUSE_HANDLER_SCOPE)
 		(macro MOUSE_HANDLER_SCOPE "'icon_pinned_'")
@@ -979,13 +1230,26 @@
 
 		(struct pinnedTasks = GET_PINNED_TASKS())
 
-		(var questId:number = "_questEntity.id")
+		(var questEntityId:number = "_questEntity.id")
 		(var questComponent:dhComponent = "_questEntity.newbieQuest")
-		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, _questEntity.newbieQuest.index)")
+		(var configID:str = "questComponent.configID" )
+		(var isGlobal:bool = "questComponent.isGlobal")
+		(var globalQuestPersonalProgress:number = "questComponent.personalProgress")
+
+		(var conditionSetEntityID:number = "questComponent.conditionSetEntityID")
+		(var sseConditionEntity:dhEntity = "getEntity(conditionSetEntityID)")
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
+		(var isAggregator:bool = "conditionCategory == SC.Sse.SSE_CONDITION_CATEGORY.COMPLETE_TASK")
+
+		(var battleTypes:array = "sseConditionEntity.battleTypesView.viewList" (event "sseConditionEntity.battleTypesView.evBattleTypesViewChanged"))
+		(var shipRestrictions:array = "sseConditionEntity.shipListRestrictions.selectedFilters" (event "sseConditionEntity.shipListRestrictions.evUpdate"))
+		(var isSseConditionsBlockVisible:bool = "(battleTypes.length > 0 || shipRestrictions.length > 0) && !isAggregator")
+
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, _questEntity.newbieQuest.id)")
 		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
 		(var isDone:bool = "sseCoreComponent.isDone" (event "sseCoreComponent.evChanged"))
 		(var sseId:str = "sseCoreComponent.id" (event "sseCoreComponent.evChanged"))
-		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evChanged"))
+		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evPinnedAtChanged"))
 
 		(var isSingleBattle:bool = "questComponent.isSingleBattle")
 		(var progressMax:number = "sseCoreEntity.progress.max" (event "sseCoreEntity.progress.evChanged"))
@@ -995,7 +1259,7 @@
 		(var isNewMarkerVisible:bool = "_questEntity.hasComponent(CC.newItem)")
 
 		(struct nqCard = SSE_INTERACTIVE_BACKGROUND(
-				_isInactiveBackground="isDone"
+				_isInactiveBackground="isDone || _isPinnedForBattle"
 				_isPinnedTask="isPinnedTask"
 				_mouseDown="mouseDown"
 				_rollOver="rollOver"
@@ -1007,22 +1271,25 @@
 		(bind isTimeOfTheFirstShow "true" init=false (event "evTimeOfTheFirstShowChanged"))
 
 		(var isPinShown:bool = "!isTimeOfTheFirstShow && rollOver")
+
+		(struct thresholdsInfo = GET_NQ_THRESHOLDS_INFO(_configID = "configID"))
 	)
 	(dispatch evTimeOfTheFirstShowIsOver (bind enabled "isPinnedTask") (event "evRollOver"))
 	(dispatch evTimeOfTheFirstShowChanged (bind enabled "!isPinnedTask") (bind trigger "isPinnedTask"))
 
 	(macro MOUSE_EVENTS_DISPATCHER)
 	(macro MOUSE_EVENTS_DISPATCHER "'icon_pinned_'")
+	(macro SOUND_HANDLER "'button_modernization_Item'")
 	(macro MOUSE_LMB_EXTERNAL_CALL_REPEAT
 		_methods = "hint_button_rollOver || isDone	?	[]
 													:	[
 															{
-																type: !isPinnedTask && !pinnedTasks.isMaxReached ? 'inputMapping.onAction' : '',
+																type: !_isPinnedForBattle && !isPinnedTask && !pinnedTasks.isMaxReached ? 'inputMapping.onAction' : '',
 																name: 'SSEProxyCommonUSS.pinSSEElement',
 																args: { sseID: sseId }
 															},
 															{
-																type: isPinnedTask ? 'inputMapping.onAction' : '',
+																type: !_isPinnedForBattle && isPinnedTask ? 'inputMapping.onAction' : '',
 																name: 'SSEProxyCommonUSS.unpinSSEElement',
 																args: { sseID: sseId }
 															},
@@ -1033,10 +1300,9 @@
 															}
 														]"
 	)
-	(bindcall externalCall "isNewMarkerVisible ? 'inputMapping.onAction' : ''" "['makeSeen', {entityId: questId}]" init=false watch=false on='rollOver')
+	(bindcall externalCall "isNewMarkerVisible ? 'inputMapping.onAction' : ''" "['makeSeen', {entityId: questEntityId}]" init=false watch=false on='rollOver')
 
 	(style
-		(flow = "horizontal")
 		(width = 100%)
 		(minHeight = 139px)
 	)
@@ -1058,20 +1324,69 @@
 
 	
 	(hblock
+		(bind visible "_isPinnedForBattle")
+		(style (width = 100%))
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+				(alpha = "SSE_CARD_HOVER_THUMB_ALPHA[SC.Ui_styles.BUTTON_STATE.SELECTED]")
+				(borderRadiusTopLeft = "XS")
+				(borderRadiusTopRight = "XS")
+			)
+		)
+
+		(hblock
+			(style (padding = "M"))
+			(block 
+				(style (marginRight = 14px))
+				(element SseTypeIconWithPin
+					_nqEntityId = "questEntityId"
+					_isPinned = "isPinnedTask && !_isPinnedForBattle"
+					_isPinShown = "isPinShown && !_isPinnedForBattle"
+				)
+			)
+
+			(block
+				(tf
+					(class $TextDefaultBold22NM)
+					(style
+						(alpha = "TA")
+						(marginBottom = "M")
+					)
+					(bind text "thresholdsInfo.title")
+				)
+
+				(element NewbieQuestsCategoryStatus
+					_configID = "configID"
+					_isForTask = true
+				)
+			)
+		)
+	)
+
+	
+	(hblock
 		(style
 			(width = 100%)
 			(padding = "M")
 			(bind alpha "isDone ? 0.5 : 1")
 		)
+
 		(block 
+			(bind visible "!_isPinnedForBattle")
 			(style
 				(marginRight = 14px)
 				(marginTop = "-S")
 			)
-			(element SseTypeIconWithPin
-				_nqEntityId = "questId"
-				_isPinned = "isPinnedTask"
-				_isPinShown = "isPinShown"
+			(controller $Instance renderer='SseTypeIconWithPin'
+				(bind enabled "!_isPinnedForBattle")
+				(args
+					_nqEntityId = "questEntityId"
+					_isPinned = "isPinnedTask"
+					_isPinShown = "isPinShown"
+				)
 			)
 		)
 
@@ -1082,6 +1397,7 @@
 			)
 
 			(tf
+				(bind visible "!conditionSetEntityID")
 				(class $TextDefault18NM)
 				(style
 					(width = 100%)
@@ -1093,6 +1409,20 @@
 			)
 
 			(block
+				(bind visible "conditionSetEntityID")
+				(style
+					(width = 100%)
+					(marginBottom = "S")
+				)
+				(controller $Instance renderer='NewbieQuestsTaskDescription'
+					(bind enabled "conditionSetEntityID")
+					(args
+						_questEntityId = "questEntityId"
+					)
+				)
+			)
+
+			(block
 				(style
 					(width = 100%)
 					(bind marginBottom "isProgressBarVisible && !isDone ? SXS : 0")
@@ -1100,18 +1430,80 @@
 				(controller $Instance renderer='NewbieQuestProgress'
 					(bind enabled "isProgressBarVisible && !isDone")
 					(args
-						_questId = "questId"
+						_questEntityId = "questEntityId"
 					)
 				)
 			)
 
 			(block
 				(macro MOUSE_EVENTS_DISPATCHER "'hint_button_'")
-				(element ShowHintButton
-					_questId = "questId"
+				(controller $Instance renderer='ShowHintButton'
+					(bind enabled "!_isPinnedForBattle")
+					(args
+						_questEntityId = "questEntityId"
+					)
+				)
+			)
+
+			(block
+				(style
+					(width = 100%)
+					(bind marginBottom "isDone ? SXS : 0")
+					(bind marginTop "isDone ? S : 0")
+				)
+				(controller $Instance renderer='SseStatusDone'
+					(bind enabled "isDone")
+				)
+			)
+
+			(block
+				(bind visible "isGlobal")
+				(style
+					(width = 100%)
+					(marginBottom = "M")
+				)
+
+				(block
+					(style
+						(width = 100%)
+						(marginBottom = "M")
+					)
+					(controller $Instance renderer='HorizontalDividerTwoPx' (bind enabled "isGlobal"))
+				)
+
+				(controller $Instance renderer='SseGlobalStatus'
+					(bind enabled "isGlobal")
+					(args
+						_hasGlobalSseProgress = "toBool(globalQuestPersonalProgress)"
+						_globalSsePersonalProgress = "globalQuestPersonalProgress"
+					)
+				)
+			)
+
+			(block
+				(bind visible "isSseConditionsBlockVisible")
+				(style (width = 100%))
+
+				(block
+					(style
+						(width = 100%)
+						(marginBottom = "M")
+					)
+					(controller $Instance renderer='HorizontalDividerTwoPx' (bind enabled "isSseConditionsBlockVisible"))
+				)
+
+				(block
+					(style (width = 100%))
+					(controller $Instance renderer='SseConditions'
+						(bind enabled "isSseConditionsBlockVisible")
+						(args
+							_conditionId = "conditionSetEntityID"
+						)
+					)
 				)
 			)
 		)
+
 		(block
 			(style
 				(width = 1px)
@@ -1130,7 +1522,7 @@
 				(align = "middle")
 			)
 			(element NewbieQuestRewards
-				_questId = "questId"
+				_questEntityId = "questEntityId"
 			)
 		)
 	)
@@ -1148,15 +1540,15 @@
 	)
 )
 
-(def element ShowHintButton (_questId:number)
+(def element ShowHintButton (_questEntityId:number)
 	(scope
 		(macro PULL_SHIP_ID)
 		(var shipOwnEntity:dhEntity = "getPrimaryEntity(CC.ownShip, playerShipId)")
 		(var shipOwnComponent:dhComponent = "shipOwnEntity.ownShip")
 		(var isShipReadyForBattle:bool = "shipOwnComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY" 	(event "shipOwnComponent.evUpdateLock"))
 
-		(var questEntity:dhEntity = "getEntity(_questId)")
-		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.index)")
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.id)")
 		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
 		(var isDone:bool = "sseCoreComponent.isDone" (event "sseCoreComponent.evChanged"))
 		(var guidingTipId:number = "questEntity.newbieQuest.guidingTipId" (event "questEntity.newbieQuest.evChanged"))
@@ -1202,7 +1594,7 @@
 	)
 
 	(controller $Instance renderer='GuidingTipHub'
-		(bind enabled "toBool(guidingTipId) && activeTip.targetId == questEntity.newbieQuest.index")
+		(bind enabled "toBool(guidingTipId) && activeTip.targetId == questEntity.newbieQuest.id")
 		(args
 			_tipId =				"SC.Context_guiding_tip.TIP_TYPE.NEWBIE_QUESTS_FINAL"
 			_tipPositioning =		"TIP_POSITION_BOTTOM"
@@ -1215,35 +1607,52 @@
 	)
 )
 
-(def element NewbieQuestTypeIconTooltip (_type:str = '', _isPinned:bool = false)
-	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+(def element NewbieQuestTypeIconTooltip (_type:str = '', _isDefault:bool = true, _isPinned:bool = false, _hasMouseInstruction:bool = true)
+	(scope
+		(var iconHintText:str = "(_isDefault ? 'IDS_NEWBIE_QUEST_ICON_HINT_' : 'IDS_SSE_ICON_HINT_') + _type")
+		(var pinHintText:str = "'IDS_SSE' + (_isPinned ? '_MOTIVATOR_UNPIN_HINT' : '_MOTIVATOR_PIN_HINT')")
+
+		(var tooltipWidth:number = "_hasMouseInstruction ? DEFAULT_TOOLTIP_WIDTH : auto")
+	)
+	(style (bind width "tooltipWidth"))
 
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
 	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
-		(element TooltipSystemStatusLine
-			_text = "'IDS_NEWBIE_QUEST_ICON_HINT_' + _type + '_DESC'"
+		_width = "tooltipWidth"
+
+		
+		(element StatusLine
+			_text = "iconHintText"
 			_width = auto
 			_maxWidth = 270
 		)
 
-		(element TooltipSystemHorizontalDivider)
-
-		(element TooltipSystemStatusLine
-			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
-			_text = "'IDS_NEWBIE_QUEST_' + _type + (_isPinned ? '_MOTIVATOR_UNPIN_HINT' : '_MOTIVATOR_PIN_HINT')"
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "_hasMouseInstruction"))
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_hasMouseInstruction")
+				(args
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+					_text = "pinHintText"
+				)
+			)
 		)
 	)
 )
 
-(def element NewbieQuestProgress (_questId:number)
+(def element NewbieQuestProgress (_questEntityId:number)
 	(scope
-		(var questEntity:dhEntity = "getEntity(_questId)")
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
 		(var isSingleBattle:bool = "questEntity.newbieQuest.isSingleBattle")
 
-		(var progressComponent:dhComponent = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.index).progress")
-		(var progressCurrent:number = "progressComponent.value" (event "questEntity.newbieQuest.evChanged"))
-		(var progressMax:number = "progressComponent.max" (event "questEntity.progress.evChanged"))
+		(var progressComponent:dhComponent = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.id).progress")
+		(var progressCurrent:number = "progressComponent.value" (event "progressComponent.evChanged"))
+		(var progressMax:number = "progressComponent.max" (event "progressComponent.evChanged"))
 
 		(var progressValue:number = "progressMax ? progressCurrent / progressMax : 0")
 		(var isProgressBarVisible:bool = "!isSingleBattle && progressMax > 1")
@@ -1281,18 +1690,18 @@
 	)
 )
 
-(def element SingleNewbieQuestReward (_questId:number)
+(def element SingleNewbieQuestReward (_questEntityId:number, _withTooltip:bool = true)
 	(scope
-		(var questEntity:dhEntity = "getEntity(_questId)")
-		(var firstRewardId:number= "questEntity.newbieQuest.rewards[0]")
-		(var hasMultipleRewards:bool= "questEntity.newbieQuest.rewards.length > 1")
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
+		(var firstRewardId:number = "questEntity.newbieQuest.rewards[0]")
+		(var hasMultipleRewards:bool = "questEntity.newbieQuest.rewards.length > 1")
 	)
 
 	(controller $Tooltip
 		(renderer = 'NewbieQuestRewardsTooltip')
 		(bind enabled "hasMultipleRewards")
 		(args
-			_questId = "_questId"
+			_questEntityId = "_questEntityId"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
@@ -1307,11 +1716,11 @@
 	)
 )
 
-(def element NewbieQuestRewardsTooltip (_questId:number)
+(def element NewbieQuestRewardsTooltip (_questEntityId:number)
 	(scope
-		(var questEntity:dhEntity = "getEntity(_questId)")
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
 		(var rewards:array = "questEntity.newbieQuest.rewards ?: []" (event "questEntity.newbieQuest.evChanged"))
-		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.index)")
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.id)")
 		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
 		(var isDone:bool = "sseCoreComponent.isDone" (event "sseCoreComponent.evChanged"))
 		(var tooltipStatus:dict = "isDone	?	{	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK,
@@ -1338,22 +1747,27 @@
 	)
 )
 
-(def element NewbieQuestRewards (_questId:number)
+(def element NewbieQuestRewards (_questEntityId:number)
 	(scope
-		(var questEntity:dhEntity = "getEntity(_questId)")
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
 		(var rewards:array = "questEntity.newbieQuest.rewards ?: []" (event "questEntity.newbieQuest.evChanged"))
-		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.index)")
+		(var isGlobal:bool = "questEntity.newbieQuest.isGlobal" (event "questEntity.newbieQuest.evChanged"))
+		(var hasPersonalProgress:bool = "toBool(questEntity.newbieQuest.personalProgress)" (event "questEntity.newbieQuest.evChanged"))
+
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.id)")
 		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
 		(var isDone:bool = "sseCoreComponent.isDone" (event "sseCoreComponent.evChanged"))
+
+		(var isReceived:bool = "isDone && (!isGlobal || isGlobal && hasPersonalProgress)")
 	)
-	(bind name "'newbie_quests_reward_' + _questId")
+	(bind name "'newbie_quests_reward_' + _questEntityId")
 	(style (width = 100%))
 	(tf
 		(class $TextDefaultNM)
 		(style (alpha = "TC"))
 
-		(bind text "isDone	? 'IDS_NEWBIE_QUESTS_RECEIVED_COLON'
-							: 'IDS_NEWBIE_QUESTS_REWARD_COLON'")
+		(bind text "isReceived	? 'IDS_NEWBIE_QUESTS_RECEIVED_COLON'
+								: 'IDS_NEWBIE_QUESTS_REWARD_COLON'")
 	)
 
 	(block
@@ -1367,7 +1781,7 @@
 			(bind count "rewards.length")
 			(args
 				_rewardId = "rewards[$index]"
-				_isDone = "isDone"
+				_isDone = "isReceived"
 			)
 		)
 	)
@@ -1391,7 +1805,6 @@
 		)
 	)
 )
-
 
 (def element NewbieQuestsThresholdWrapper (_thresholdEntity:dhEntity, _isLast:bool=false)
 	(scope
@@ -1449,6 +1862,91 @@
 				_isClickDisabled = "true"
 				_iconTopMargin = 0px
 				_iconRightMargin = 0px
+			)
+		)
+	)
+)
+
+(def element NewbieQuestsTaskDescription (_questEntityId:number)
+	(scope
+		(var questEntity:dhEntity = "getEntity(_questEntityId)")
+		(var questComponent:dhComponent = "questEntity.newbieQuest")
+		(var title:str = "questComponent.title")
+
+		(var sseConditionEntity:dhEntity = "getEntity(questComponent.conditionSetEntityID)")
+		(var taskDescriptionData:dict = "sseConditionEntity.sseConditions.taskDescriptionData" (event "sseConditionEntity.sseConditions.evConditionSetChanged"))
+
+		(var achievements:array =			"taskDescriptionData.achievements ?: []")
+		(var ribbons:array =				"taskDescriptionData.ribbons ?: []")
+		(var isSubRibbon:bool =				"taskDescriptionData.isSubRibbon")
+		(var achievementType:str =			"taskDescriptionData.achievementType ?: ''")
+		(var achievementText:str =			"taskDescriptionData.ids ?: ''")
+		(var tooltipAchievements:array =	"taskDescriptionData.tooltipAchievements ?: []")
+	)
+
+	(style (width = 100%))
+
+	(block
+		(style (width = 100%))
+		(bind visible "!achievementType")
+
+		(tf
+			(class $TextDefault18NM)
+			(style
+				(width = 100%)
+				(alpha = "TA")
+			)
+			(bind text "title")
+		)
+	)
+
+	(block
+		(style (width = 100%))
+
+		(controller $Instance renderer='CustomAchievementText'
+			(bind enabled "toBool(tooltipAchievements)")
+			(args
+				_value =				"achievementText + tr('IDS_SSE_ACHIEVEMENTS_LIST_BUTTON_SUBST_MARKER')"
+				_isStatusDone =			false
+				_achievementType =		"achievementType"
+				_tooltipAchievements =	"tooltipAchievements"
+			)
+		)
+	)
+
+	(htile
+		(bind visible "toBool(ribbons)")
+
+		(style
+			(width = 100%)
+			(marginTop = "S")
+			(gap = "S")
+		)
+
+		(controller $Repeat renderer='RibbonIconItem'
+			(bind items "ribbons")
+			(args
+				_ribbonId =		"$item"
+				_isSubRibbon =	"isSubRibbon"
+			)
+		)
+	)
+
+	(htile
+		(bind visible "toBool(achievements)")
+
+		(style
+			(width = 100%)
+			(marginTop = "S")
+			(gap = "S")
+		)
+
+		(controller $Repeat renderer='AchievementItem'
+			(bind items "achievements")
+			(args
+				_achievementId =	"$item"
+				_achievementsLen =	"achievements.length"
+				_textClass =		'$TextDefault18NM'
 			)
 		)
 	)

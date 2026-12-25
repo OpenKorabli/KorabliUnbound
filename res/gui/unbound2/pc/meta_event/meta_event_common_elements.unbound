@@ -1,26 +1,44 @@
 (def element MetaEventRewardsCarouselItem (	_metaEventProgressEntity:dhEntity,
-											_isProgressCompleted:bool = false,
-											_isAchievement:bool = false,
 											_withTooltip:bool = false,
-											_text:str = '')
+											_isAnimEnabled:bool = true)
 	(scope
+		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
+		(var selectedRewardEntityId:number = "metaEvent.selectedReward" (event "metaEvent.evChanged"))
+
+		(var metaEventProgressEntityId:number = "metaEvent.rewardThresholdId" (event "metaEvent.evChanged"))
+		(var metaEventThreshold:dhComponent = "getEntity(metaEventProgressEntityId).metaEventThreshold")
+		(var progressRewardEntityId:number = "metaEventThreshold.rewards[0]")
+
+		(var observableRewardEntityId:number = "selectedRewardEntityId ?: progressRewardEntityId")
+
 		(var metaEventThresholdComponent:dhComponent = "_metaEventProgressEntity.metaEventThreshold")
 		(struct metaEventThreshold = PULL_META_EVENT_THRESHOLD(_component = "metaEventThresholdComponent"))
+		(var isPostProgression:bool = "metaEventThreshold.type == SC.Common.META_EVENT_THRESHOLD_TYPE.POST_PROGRESSION")
+		(var isAchievement:bool = "metaEventThreshold.type == SC.Common.META_EVENT_THRESHOLD_TYPE.FINAL")
 
 		(var thresholdAlpha:number = "	metaEventThreshold.isCurrent	? TA :
 										metaEventThreshold.isPassed		? TS
 																		: TC")
 	)
-	(dispatch evShowIconCheck dir="EventDirection.DOWN" (event "metaEventThresholdComponent.evChanged"))
+	(dispatch evShowIconCheck dir="EventDirection.DOWN" (bind enabled "!metaEventThreshold.isPassed") (event "metaEventThresholdComponent.evRewardClaimed"))
 
 	(style (align = "center"))
 
 	(block
+		(macro SPECIAL_LEVEL_ELEMENTS_APPEAR_ANIMATION
+			_id = "_metaEventProgressEntity.id"
+			_positionY = 0
+			_isAnimEnabled = "_isAnimEnabled"
+		)
+
 		(style (height = 17px))
+
 		(tf
-			(bind class "_isAchievement ? '$TextDefault14NM' : '$TextDefaultBold14NM'")
+			(bind class "isAchievement || isPostProgression ? '$TextDefault14NM' : '$TextDefaultBold14NM'")
 			(style (bind alpha "thresholdAlpha"))
-			(bind text "_text ?: metaEventThreshold.thresholdId +1")
+			(bind text "	isPostProgression	? 'IDS_BATTLEPASS_STATUS_LEVEL_POST_PROGRESS' :
+							isAchievement		? 'IDS_ACHIEVEMENT_TYPE_COMMON'
+												: metaEventThreshold.thresholdId +1")
 		)
 	)
 
@@ -29,10 +47,16 @@
 	)
 
 	(block
+		(macro SPECIAL_LEVEL_ELEMENTS_APPEAR_ANIMATION
+			_id = "_metaEventProgressEntity.id"
+			_positionY = 0
+			_isAnimEnabled = "_isAnimEnabled"
+		)
+
 		(style (marginTop = "XXS"))
 
 		(controller $Tooltip
-			(bind enabled "_isAchievement && !metaEventThreshold.isPassed")
+			(bind enabled "isAchievement && !metaEventThreshold.isPassed")
 			(renderer='MetaEventProgressInfoTemplateTooltip')
 			(args
 				_headerText = 'IDS_ACHIEVEMENT_TYPE_COMMON'
@@ -42,14 +66,13 @@
 		)
 
 		(element MetaEventRewardRenderer
-			_isProgressCompleted = "_isProgressCompleted"
 			_rewards = "metaEventThreshold.rewards"
 			_rewardsState = "metaEventThreshold.rewardsState"
-			_thresholdId = "metaEventThreshold.thresholdId"
-			_isComplex = "metaEventThreshold.isComplex"
+			_thresholdEntityId = "_metaEventProgressEntity.id"
+			_observableRewardEntityId = "observableRewardEntityId"
+			_withTooltip = "isAchievement ? metaEventThreshold.isPassed : _withTooltip"
+			_isMultiple = "metaEventThreshold.isComplex"
 			_isPassed = "metaEventThreshold.isPassed"
-			_isProgressCompleted = "_isProgressCompleted"
-			_withTooltip = "_withTooltip ?: metaEventThreshold.isPassed"
 		)
 	)
 )
@@ -57,243 +80,366 @@
 
 (def element MetaEventRewardRenderer (	_rewards:array = [],
 										_rewardsState:array = [],
+										_thresholdEntityId:number = 0,
+										_observableRewardEntityId:number = 0,
 										_withTooltip:bool = true,
-										_isComplex:bool = false,
-										_isProgressCompleted:bool = false,
-										_thresholdId:number = 0,
+										_isMultiple:bool = false,
 										_isPassed:bool = false)
 	(scope
-		(event evShowIconCheck)
-
-		(var isClaimed:bool = "isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, _rewardsState)")
-	)
-	(style (align = "center"))
-
-	(block
-		(style
-			(width = "META_EVENT_REWARD_SIZE")
-			(height = "META_EVENT_REWARD_SIZE")
-			(align = "center|middle")
-		)
-
-		(block
-			(class $FullsizeAbsolute)
-			(style (backgroundColor = 0x3DFFFFFF))
-		)
-
-		(block
-			(class $FullsizeAbsolute)
-			(style
-				(scale9grid = 2)
-				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame.png')
-				(bind alpha "isClaimed ? 0 : 0.24")
-			)
-		)
-
-		(block
-			(bind class "_isComplex ? '$Fullsize' : null")
-			(style (align = "center|middle"))
-			(controller $Repeat renderer='MetaEventRewardItemAdapter'
-				(bind enabled "!_isComplex")
-				(bind count "_rewards.length")
-				(args
-					_rewards = "_rewards"
-					_isReceived = "isClaimed"
-					_withTooltip = "_withTooltip"
-				)
-			)
-			(controller $Instance renderer='MetaEventRewardChoiceItemAdapter'
-				(bind enabled "_isComplex")
-				(args
-					_rewards = "_rewards"
-					_rewardsState = "_rewardsState"
-					_thresholdId = "_thresholdId"
-					_isPassed = "_isPassed"
-					_isProgressCompleted = "_isProgressCompleted"
-				)
-			)
-		)
-
-		(block
-			(bind visible "isClaimed")
-			(class $FullsizeAbsolute)
-			(style
-				(hitTest = false)
-				(align = "center|middle")
-			)
-
-			(block
-				(style
-					(width = 48px)
-					(height = 48px)
-					(pivotX = 50%)
-					(pivotY = 50%)
-					(backgroundImage = 'url:../reward_categories/icon_check.png')
-				)
-				(controller $Animation
-					(bindcall play
-						duration = 0.5
-						from = "{ visualScaleX: 2, visualScaleY: 2, alpha: 0 }"
-						to = "{ visualScaleX: 1, visualScaleY: 1, alpha: 1 }"
-						(event "evShowIconCheck")
-					)
-				)
-			)
-		)
-	)
-)
-
-(def element MetaEventRewardChoiceItemAdapter (	_rewards:array = [],
-												_rewardsState:array = [],
-												_thresholdId:number = 0,
-												_isPassed:bool = false,
-												_isProgressCompleted:bool = false)
-	(scope
 		(struct mouseHandler = MOUSE_HANDLER())
+		(struct animation = PULL_ANIMATION_SIZE(_scale = 0.75))
 
-		(var isClaimed:bool = "isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, _rewardsState)")
-		(var hasRewardAnimation:bool = "_isPassed && !isClaimed")
-		(var isChoiceButtonVisible:bool = "hasRewardAnimation && !_isProgressCompleted")
-		(var colorTransform:dict = "isChoiceButtonVisible ? COLOR_TRANSFORM_WHITE_TO_YELLOW : CT_NONE")
+		(var isAnyRewardClaimed:bool = "isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, _rewardsState)")
+		(var isAvailableReward:bool = "_isPassed && !isAnyRewardClaimed")
 	)
 
 	(macro STRUCT_MOUSE_DISPATCHER
 		_mouseHandler = "mouseHandler"
 	)
 
-	(class $Fullsize)
-	(style
-		(align = "center|middle")
-		(backgroundColor = "NO_COLOR")
+	(macro STRUCT_CLICK_HANDLER
+		_mouseHandler = "mouseHandler"
+		_methods = "[
+			{
+				type: _isMultiple ? '' : 'inputMapping.onAction',
+				name: 'MetaEventProxyUSS.updateSelectedReward',
+				args: {
+					thresholdId: _thresholdEntityId,
+					rewardEntityId: _rewards[0]
+				}
+			}
+		]"
 	)
 
-	(controller $Tooltip
-		(renderer = 'MetaEventRewardsContainerTooltip')
-		(args
-			_rewards = "_rewards"
-			_rewardsState = "_rewardsState"
-		)
-		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	(style
+		(width = "META_EVENT_REWARD_SIZE")
+		(height = "META_EVENT_REWARD_SIZE")
 	)
 
 	(block
-		(bind visible "hasRewardAnimation")
-		(class $MiddleVHAbsolutely)
+		(bind visible "isAvailableReward")
 		(style
 			(hitTest = false)
-			(width = 175px)
-			(height = 175px)
+			(position = "absolute")
 			(backgroundSize = "cover")
-			(bind backgroundImage "hasRewardAnimation ? 'url:../animations/spine/rewards/reward_states/available.skel' : ''")
+			(top = -37px)
+			(right = -37px)
+			(bind width "animation.size")
+			(bind height "animation.size")
+			(bind backgroundImage "isAvailableReward ? 'url:../animations/spine/rewards/reward_states/available.skel' : ''")
 		)
-		(controller $Spine (bind enabled "hasRewardAnimation"))
-	)
-
-	(block
-		(style
-			(width = 50px)
-			(height = 64px)
-		)
-		(block
-			(class $FullsizeAbsolute)
-			(style
-				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.INNER_PANEL")
-				(borderRadius = "XS")
-			)
-		)
-
-		(block
-			(class $FullsizeAbsolute)
-			(style
-				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame_rounded.png')
-				(scale9grid = 5)
-				(bind alpha "isClaimed ? 0.5 : 0.9")
-			)
-			(bind colorTransform "colorTransform")
-		)
-
-		(block
-			(style
-				(width = 48px)
-				(height = 48px)
-				(marginTop = "XS")
-				(marginLeft = 1px)
-				(bind backgroundImage "'url:../reward_categories/choice' + (isChoiceButtonVisible ? '_claim' : '') + '.png'")
-				(bind alpha "isClaimed ? 0.5 : 1")
-				(filters
-					(colorMatrix
-						(bind matrix "isClaimed ? [ 0, -50, 0, -15 ] : [0, 0, 0, 0]")
-					)
-				)
-			)
-
-			(block
-				(style
-					(width = 16px)
-					(height = 2px)
-					(marginLeft = 16px)
-					(marginTop = 48px)
-					(backgroundColor = 0xE6FFFFFF)
-				)
-				(bind colorTransform "colorTransform")
-			)
+		(controller $Spine
+			(bind enabled "isAvailableReward")
 		)
 	)
 
 	(block
-		(visible = false)
-		(class $FullsizeAbsolute)
-		(style
-			(align = "center|middle")
-			(visualOffsetY = 10px)
-			(alpha = 0)
-		)
-
-		(controller $Instance renderer='DefaultButton'
-			(bind enabled "isChoiceButtonVisible")
+		(class $Fullsize)
+		(controller $Repeat renderer='MetaEventRewardItemAdapter'
+			(bind enabled "!_isMultiple")
+			(bind count "_rewards.length")
 			(args
-				_width = 96px
-				_label = 'IDS_TOOLTIP_REWARDS_TITLE'
-				_methods = "[{	type: 'inputMapping.onRequest',
-								name: 'chooseReward',
-								args: {_thresholdId: _thresholdId} }]"
+				_rewardEntityId = "_rewards[0]"
+				_isReceived = "isAnyRewardClaimed"
+				_withTooltip = "_withTooltip"
+				_observableRewardEntityId = "_observableRewardEntityId"
 			)
 		)
 
-		(controller $Animation
-			(bindcall play
-				duration = 0.2
-				from = "{ alpha: 0, visualOffsetY: 10px, visible: false }"
-				to = "{ alpha: 1, visualOffsetY: 0px, visible: true }"
-				action = "kill"
-				reverse = "!mouseHandler.rollOver"
-				(bind trigger "mouseHandler.rollOver")
+		(controller $Instance renderer='MetaEventMultipleReward'
+			(bind enabled "_isMultiple")
+			(args
+				_rewards = "_rewards"
+				_rewardsState = "_rewardsState"
+				_thresholdEntityId = "_thresholdEntityId"
+				_observableRewardEntityId = "_observableRewardEntityId"
 			)
 		)
 	)
 )
 
-(def element MetaEventRewardItemAdapter (	_rewards:array = [],
+(def element MetaEventMultipleReward (	_observableRewardEntityId:number = 0,
+										_thresholdEntityId:number = 0,
+										_rewards:array = [],
+										_rewardsState:array = [])
+	(scope
+		(event evSelectedStateDisabled)
+
+		(struct mouseHandler = MOUSE_HANDLER())
+		(struct mouseHandlerLeft = MOUSE_HANDLER())
+		(struct mouseHandlerRight = MOUSE_HANDLER())
+
+		(var isFirstClaimed:bool = "_rewardsState[0] == SC.Common.META_EVENT_REWARD_STATE.CLAIMED")
+		(var isSecondClaimed:bool = "_rewardsState[1] == SC.Common.META_EVENT_REWARD_STATE.CLAIMED")
+		(var isAnyClaimed:bool = "isIn(SC.Common.META_EVENT_REWARD_STATE.CLAIMED, _rewardsState)")
+
+		(var isFirstSelected:bool = "_rewards[0] == _observableRewardEntityId")
+		(var isSecondSelected:bool = "_rewards[1] == _observableRewardEntityId")
+	)
+	(dispatch evSelectedStateDisabled (bind trigger "!isFirstSelected && !isSecondSelected"))
+
+	(class $Fullsize)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(block
+		(class $Fullsize)
+
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandlerLeft"
+		)
+
+		(bindcall externalCall
+			'inputMapping.onAction'
+			"[
+				'MetaEventProxyUSS.updateSelectedReward',
+				{ thresholdId: _thresholdEntityId, rewardEntityId: _rewards[0] }
+			]"
+			init=false
+			watch=false
+			on='leftClick'
+		)
+
+		(element MetaEventMultipleRewardItem
+			_rewardEntityId = "_rewards[0]"
+			_observableRewardEntityId = "_observableRewardEntityId"
+			_isClaimed = "isFirstClaimed"
+			_isUnavailable = "isAnyClaimed"
+		)
+
+		(block
+			(style
+				(position = "absolute")
+				(rotation = 30)
+				(backgroundColor = "NO_COLOR")
+				(width = "META_EVENT_REWARD_SIZE")
+				(height = 170px)
+				(top = -60px)
+				(left = -5px)
+			)
+			(isMask = true)
+
+			(macro META_EVENT_MULTIPLE_REWARD_ANIM
+				_isFirstClaimed = "isFirstClaimed"
+				_isSecondClaimed = "isSecondClaimed"
+				_isFirstSelected = "isFirstSelected"
+				_isSecondSelected = "isSecondSelected"
+				_rightTrigger = "mouseHandlerRight.rollOver"
+				_leftTrigger = "mouseHandlerLeft.rollOver"
+				_rollOver = "mouseHandler.rollOver"
+				_scale = "0.7"
+			)
+		)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandlerRight"
+		)
+
+		(bindcall externalCall
+			'inputMapping.onAction'
+			"[
+				'MetaEventProxyUSS.updateSelectedReward',
+				{ thresholdId: _thresholdEntityId, rewardEntityId: _rewards[1] }
+			]"
+			init=false
+			watch=false
+			on='leftClick'
+		)
+
+		(element MetaEventMultipleRewardItem
+			_rewardEntityId = "_rewards[1]"
+			_observableRewardEntityId = "_observableRewardEntityId"
+			_isClaimed = "isSecondClaimed"
+			_isUnavailable = "isAnyClaimed"
+		)
+
+		(block
+			(style
+				(position = "absolute")
+				(rotation = 30)
+				(backgroundColor = "NO_COLOR")
+				(width = "META_EVENT_REWARD_SIZE")
+				(height = 170px)
+				(top = -30px)
+				(right = -106px)
+			)
+			(isMask = true)
+
+			(macro META_EVENT_MULTIPLE_REWARD_ANIM
+				_isFirstClaimed = "isFirstClaimed"
+				_isSecondClaimed = "isSecondClaimed"
+				_isFirstSelected = "isFirstSelected"
+				_isSecondSelected = "isSecondSelected"
+				_rightTrigger = "mouseHandlerRight.rollOver"
+				_leftTrigger = "mouseHandlerLeft.rollOver"
+				_rollOver = "mouseHandler.rollOver"
+				_scale = "0.7"
+			)
+		)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(hitTest = false)
+			(backgroundSize = "cover")
+			(backgroundImage = 'url:../sse/battlepass/multiple_reward_divider_white.png')
+			(bind alpha "isAnyClaimed ? 0.5 : 1")
+			(filters
+				(colorMatrix
+					(bind matrix "isAnyClaimed ? [ 0, -50, 0, -15 ] : [0, 0, 0, 0]")
+				)
+			)
+		)
+
+		(macro META_EVENT_MULTIPLE_REWARD_ANIM
+			_isFirstClaimed = "isFirstClaimed"
+			_isSecondClaimed = "isSecondClaimed"
+			_isFirstSelected = "isFirstSelected"
+			_isSecondSelected = "isSecondSelected"
+			_rightTrigger = "mouseHandlerRight.rollOver"
+			_leftTrigger = "mouseHandlerLeft.rollOver"
+			_rollOver = "mouseHandler.rollOver"
+			_scale = "0.7"
+		)
+	)
+)
+
+(def element MetaEventMultipleRewardItem (	_rewardEntityId:number = 0,
+											_observableRewardEntityId:number = 0,
+											_isClaimed:bool = false,
+											_isUnavailable:bool = false)  
+	(class $Fullsize)
+
+	(element MetaEventRewardItemAdapter
+		_soundSet = "'button_battlepass_multi_reward'"
+		_isBattlePassSmallIconView = true
+		_isAmountVisible = false
+		_withTooltip = true
+		_isReceived = "_isClaimed"
+		_rewardEntityId = "_rewardEntityId"
+		_observableRewardEntityId = "_observableRewardEntityId"
+	)
+)
+
+(def element MetaEventRewardItemAdapter (	_rewardEntityId:number = 0,
+											_observableRewardEntityId:number = 0,
 											_isUnavailable:bool = false,
 											_isReceived:bool = false,
 											_isReceivedStatic:bool = false,
-											_withTooltip:bool = false)
+											_withTooltip:bool = false,
+											_isAmountVisible:bool = true,
+											_soundSet:str = 'button_battlepass_reward')
 	(scope
-		(var rewardEntity:dhEntity = "getEntity(_rewards[$index])")
+		(event evShowIconCheck)
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var rewardEntity:dhEntity = "getEntity(_rewardEntityId)")
 		(var reward:dict = "{	id:			rewardEntity.rewardComponent.id,
 								amount:		rewardEntity.rewardComponent.amount,
 								name:		rewardEntity.rewardComponent.name,
 								type:		rewardEntity.rewardComponent.type,
 								subtype:	rewardEntity.rewardComponent.subtype,
 								params:		rewardEntity.rewardComponent.params,
+								rarity:		rewardEntity.rewardComponent.rarity,
 								isPRMP:		rewardEntity.rewardComponent.isPRMP }")
+
+		(struct animation = PULL_ANIMATION_SIZE(_scale = "0.75"))
+		(var isSelected:bool = "_rewardEntityId == _observableRewardEntityId")
+		(var state:number = "	isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+								mouseHandler.mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
+								mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER :
+								_isReceived				? SC.Ui_styles.BUTTON_STATE.DISABLED
+														: SC.Ui_styles.BUTTON_STATE.UP")
+		(var cellAlpha:number = "CELL_ALPHA[state]")
 	)
+	(class $Fullsize)
+	(style
+		(align = "center|middle")
+		(backgroundColor = "NO_COLOR")
+	)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_SOUND_HANDLER
+		_mouseHandler = "mouseHandler"
+		_soundSet = "_soundSet"
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(hitTest = false)
+			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			(borderRadius = "XS")
+			(alpha = "cellAlpha")
+		)
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger = "state"
+			_alpha = "cellAlpha"
+		)
+	)
+
+	(block
+		(bind visible "isSelected")
+		(style
+			(hitTest = false)
+			(position = "absolute")
+			(backgroundSize = "cover")
+			(top = -37px)
+			(left = -37px)
+			(bind width "animation.size")
+			(bind height "animation.size")
+			(bind backgroundImage "isSelected ? BP_SPINE_PATH + 'reward_states/selected.skel' : ''")
+		)
+		(controller $Spine
+			(bind enabled "isSelected")
+		)
+	)
+
 	(element RewardItem
 		_isBattlePassSmallIconView = true
+		_isAmountVisible = "_isAmountVisible"
 		_reward = "reward"
 		_isUnavailable = "_isUnavailable || _isReceived"
 		_isReceived = "_isReceivedStatic"
 		_withTooltip = "_withTooltip"
+	)
+
+	(block
+		(bind visible "_isReceived")
+		(class $FullsizeAbsolute)
+		(style
+			(hitTest = false)
+			(align = "center|middle")
+		)
+
+		(block
+			(style
+				(width = 48px)
+				(height = 48px)
+				(pivotX = 50%)
+				(pivotY = 50%)
+				(backgroundImage = 'url:../reward_categories/icon_check.png')
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = 0.5
+					from = "{ visualScaleX: 2, visualScaleY: 2, alpha: 0 }"
+					to =  "{ visualScaleX: 1, visualScaleY: 1, alpha: 1 }"
+					(event "evShowIconCheck")
+				)
+			)
+		)
 	)
 )
 

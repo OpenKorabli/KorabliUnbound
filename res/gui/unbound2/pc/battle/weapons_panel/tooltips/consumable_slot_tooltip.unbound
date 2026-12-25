@@ -1,8 +1,8 @@
 (def element BattleConsumableTooltip (_consumableEntityId:number) layout=true
 	(scope
 		(var consumableEntityId:number = "_consumableEntityId")
-		(var consumableEntity:gfx = "$datahub.getEntity(consumableEntityId)")
-		(var battleConsumable:gfx = "consumableEntity.battleConsumable")
+		(var consumableEntity:dhEntity = "getEntity(consumableEntityId)")
+		(var battleConsumable:dhComponent = "consumableEntity.battleConsumable")
 
 		(var title:str = "battleConsumable.title")
 		(var subHeader:str = "battleConsumable.subheader")
@@ -11,10 +11,14 @@
 		(var description:str = "descriptionStruct.params	? subst(descriptionStruct.description, [], descriptionStruct.params)
 															: descriptionStruct.description")
 
-		(var attributesComponent:gfx = "consumableEntity.attributes")
-		(var attributesNegative:array = "attributesComponent.negative" (event "attributesComponent.evChanged"))
-		(var attributesPositive:array = "attributesComponent.positive" (event "attributesComponent.evChanged"))
-		(var attributesNeutral:array = "attributesComponent.neutral" (event "attributesComponent.evChanged"))
+		(var fakeSlotComponent:dhComponent = "consumableEntity.fakeSlot")
+		(var fakeAttributes:array = "fakeSlotComponent.attributes ?: []")  
+
+
+		(var attributesComponent:dhComponent = "consumableEntity.attributes")
+		(var attributesNegative:array = "attributesComponent.negative" 	(event "attributesComponent.evChanged"))
+		(var attributesPositive:array = "attributesComponent.positive" 	(event "attributesComponent.evChanged"))
+		(var attributesNeutral:array = 	"attributesComponent.neutral" 	(event "attributesComponent.evChanged"))
 	)
 	(style (width = 340px))
 
@@ -37,7 +41,7 @@
 		(controller $Instance renderer='TooltipSystemHorizontalDivider')
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemDescriptionText'
+			(controller $Instance renderer='TooltipSystemHtmlDescriptionText'
 				(args
 					_descriptionText="description"
 				)
@@ -58,5 +62,90 @@
 				)
 			)
 		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='ShipEquipmentFakeParamHolderList'
+				(bind enabled "fakeAttributes.length > 0")
+				(args
+					_slotParams = "fakeAttributes"
+					_context = 'battle'
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='MaxRegenInfoTooltipForBattle'
+				(bind enabled "battleConsumable.type in [SC.Battle.CONSUMABLE_TYPES.CONSUMABLE_REGEN_CREW, SC.Battle.CONSUMABLE_TYPES.MASS_HEAL]")
+				(args
+					_battleConsumableState = "battleConsumable.state"
+					_consumableType = "battleConsumable.type"
+				)
+			)
+		)
 	)
 )
+
+(def element MaxRegenInfoTooltipForBattle (_battleConsumableState:number, _consumableType:number)
+	(scope
+		(var vehicleEntity:dhEntity = "getSingleEntity(CC.selfVehicle)")
+		(var regenComponent:dhComponent = "vehicleEntity.regeneration")
+		(var healthComponent:dhComponent = "vehicleEntity.health")
+
+		(var currentHealth:number = "healthComponent.value ?: 0" (event "healthComponent.evValueChanged"))
+		(var regenHpLimit:number = "regenComponent.limit ?: 0" (event "regenComponent.evChanged"))
+		(var regenMaxValue:number = "regenComponent.maxValue ?: 0" (event "regenComponent.evChanged"))
+		(var regenValue:number = "regenComponent.value ?: 0" (event "regenComponent.evChanged"))
+
+		(var currentRegenValue:number = "regenMaxValue > 0 ? regenMaxValue - currentHealth : 0" )
+		(var fakeCurrentRegenValue:number = "currentRegenValue > regenHpLimit ? regenHpLimit : currentRegenValue")
+		(var currentRegentPercent:number = "regenHpLimit > 0 ? (fakeCurrentRegenValue / regenHpLimit) * 100 : 0")
+		(var isCurrentRegenValueDisabled:bool = "regenValue > 0 || currentRegenValue == 0 || _battleConsumableState in SC.Battle.CONSUMABLE_STATES.RELOADING_STATES")
+		(var currentRegenValueConfig:dict = "	isCurrentRegenValueDisabled	? VALUE_CONFIG.DEFAULT		:
+												currentRegentPercent > 80	? VALUE_CONFIG.INT_GREEN	:
+												currentRegentPercent < 30	? VALUE_CONFIG.INT_RED		: VALUE_CONFIG.DEFAULT")
+
+		(var isMassHealConsumable:bool = "_consumableType == SC.Battle.CONSUMABLE_TYPES.MASS_HEAL")
+	)
+	(style (width = 100%))
+
+	(element TooltipSystemHorizontalDivider)
+	(element TooltipSystemSecondaryHeaderText
+		_headerText = 'IDS_BATTLE_MAX_REGEN_CREW_SUBTITLE'
+	)
+
+	(element TooltipSystemHorizontalDivider)
+	(element TOOLTIP_SYSTEM_PARAMS_WRAPPER
+		(element TOOLTIP_SYSTEM_PARAMS_BLOCK
+			(element ShipParameterNumberValuesPair
+				_title = 'IDS_BATTLE_MAX_REGEN_CREW_VALUE'
+				_value1 = "fakeCurrentRegenValue"
+				_valueConfig1 = "currentRegenValueConfig"
+				_isValue1Disabled = "isCurrentRegenValueDisabled"
+				_value2 = "regenHpLimit"
+				_isValue2Disabled = true
+			)
+		)
+	)
+
+	(block
+		(style (width = 100%))
+		(controller $Instance renderer='TooltipSystemHorizontalDivider'
+			(bind enabled "!isMassHealConsumable")
+		)
+	)
+
+	(block
+		(style (width = 100%))
+
+		(controller $Instance renderer='TooltipSystemStatusLine'
+			(bind enabled "!isMassHealConsumable")
+			(args
+				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.INFO"
+				_text = 'IDS_BATTLE_MAX_REGEN_CREW_DESCRIPTION'
+			)
+		)
+	)
+)
+

@@ -1,9 +1,9 @@
-
-
 (def element SseCategories ()
 	(scope
-		(var sseCategoriesAllCollection:dhCollection = "getCollection(CC.sseTag).getChildByPath('SSETagsVisible.sorted')")
-		(var sseCategoriesLen:number = "sseCategoriesAllCollection.length")
+		(var ssePredefinedCategoriesCollection:dhCollection = "getCollection(CC.sseTag).getChildByPath('SSETagsVisible.byPredefined.' + true)")
+		(var ssePredefinedCategoriesLen:number = "ssePredefinedCategoriesCollection.length")
+		(var sseNotPredefinedCategoriesCollection:dhCollection = "getCollection(CC.sseTag).getChildByPath('SSETagsVisible.byPredefined.' + false)")
+		(var sseNotPredefinedCategoriesLen:number = "sseNotPredefinedCategoriesCollection.length")
 
 		
 		(struct featureCampaigns = FEATURES(_state = "SC.Common.ACCOUNT_FEATURE.CAMPAIGNS"))
@@ -18,21 +18,26 @@
 		(struct sseCampaignsRoute =	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.CAMPAIGNS_CHOOSE_CAMPAIGN"))
 
 		
+		(var eventNewbieQuestsCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsConfig, 'byType.' + SC.Common.NEWBIE_QUESTS_TYPES.EVENT)")
+		(var defaultNewbieQuestsCollection:dhCollection = "getCollectionByPath(CC.newbieQuestsConfig, 'byType.' + SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT)")
+		(var defaultNewbieQuestsEntity:dhEntity = "defaultNewbieQuestsCollection.getEntityAtIndex(0)")
+		(var hasDefaultNewbieQuests:bool = "toBool(defaultNewbieQuestsEntity)")
+		(var isDefaultNewbieQuestsOnTop:bool = "!defaultNewbieQuestsEntity.newbieQuestsConfig.isFinalRewardClaimed" (event "defaultNewbieQuestsEntity.newbieQuestsConfig.evChanged"))
+
+		
 		(var shipAcesSeasonEntity:dhEntity = "getSingleEntity(CC.shipAcesSeason)")
 		(var sseOpenEndedEntity:dhEntity = "getSingleEntity(CC.sseOpenEnded)")
 
 		(var sseOpenEndedCollection:dhCollection = "getCollection(CC.sseCore).getChildByPath('openEndedSSE.sorted')")
 		(var isSseOpenEndedVisible:bool = "toBool(sseOpenEndedCollection.length)")
 
-		(struct newbieQuestsProgression = GET_NQ_PROGRESSION_COMPLETION_INFO())
-		(var newbieQuestsCollection:dhCollection = "getCollection(CC.newbieQuest)")
-		(var isNewbieQuestsVisible:bool = "toBool(newbieQuestsCollection.length)")
-
 		(var shipAcesStatsEntity:dhEntity = "getSingleEntity(CC.shipAcesFinalStats)")
 
 		(struct actionUseFeature = FEATURES(_state = "SC.Common.ACCOUNT_FEATURE.ACTIONS_USE"))
-		(var isSseCategoriesVisible:bool = "actionUseFeature.state != 'locked' && sseCategoriesLen > 0")
+		(var isSseCategoriesVisible:bool = "actionUseFeature.state != 'locked' && (toBool(ssePredefinedCategoriesLen) || toBool(sseNotPredefinedCategoriesLen))")
 
+		(struct bettingRoute = PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.BETTING"))
+		(var isBettingVisible:bool = "bettingRoute.routeEntity.route.status == SC.Ui_windows.ROUTE_STATUS.ENABLED" (event "bettingRoute.routeEntity.route.evStatusChanged"))
 
 		(struct activeTip =			PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =		SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[	SC.Context_guiding_tip.TIP_TYPE.CAMPAIGN_INTRO,
@@ -54,24 +59,24 @@
 
 	(block
 		(style (width = 100%))
-		
 		(controller $Instance renderer='NewbieQuestsTab'
-			(bind enabled "isNewbieQuestsVisible & !newbieQuestsProgression.isFinalRewardClaimed")
+			(bind enabled "hasDefaultNewbieQuests & isDefaultNewbieQuestsOnTop")
+			(args
+				_questEntity = "defaultNewbieQuestsEntity"
+				_selectedRoute = "activeChild"
+			)
 		)
 	)
 
 	(block
-		(style
-			(width = 100%)
-			(marginBottom = "L")
-		)
+		(style (width = 100%))
 
 		(block
 			(style (width = 100%))
 			(controller $Repeat renderer='SseCategoryWrapper'
-				(bind count "sseCategoriesLen")
+				(bind count "ssePredefinedCategoriesLen")
 				(args
-					_sseCategoriesAll = "sseCategoriesAllCollection"
+					_sseCategoriesAll = "ssePredefinedCategoriesCollection"
 					_selectedRoute = "activeChild"
 				)
 			)
@@ -82,12 +87,37 @@
 			(args
 				_tipId =			"checkedTipId.value"
 				_tipPositioning =	"TIP_POSITION_RIGHT"
-				_hasNextButton =	"isBattleTasksTipVisible && isNewbieQuestsVisible"
-				_hasFinishButton =	"isSseFinalTipVisible || isBattleTasksTipVisible && !isNewbieQuestsVisible"
+				_hasNextButton =	"isBattleTasksTipVisible && hasDefaultNewbieQuests"
+				_hasFinishButton =	"isSseFinalTipVisible || isBattleTasksTipVisible && !hasDefaultNewbieQuests"
 				_offsetX =			"L"
 				_noPointer =		true
 				_modalWindowName =	"SC.Ui_windows.WINDOWS.DOCK"
 				_hasAssistant =		true
+			)
+		)
+	)
+
+	(block
+		(style (width = 100%))
+		(controller $Repeat renderer='NewbieQuestsTab'
+			(bind items "eventNewbieQuestsCollection")
+			(args
+				_questEntity = "$item"
+				_selectedRoute = "activeChild"
+			)
+		)
+	)
+
+	(block
+		(style
+			(width = 100%)
+			(marginBottom = "L")
+		)
+		(controller $Repeat renderer='SseCategoryWrapper'
+			(bind count "sseNotPredefinedCategoriesLen")
+			(args
+				_sseCategoriesAll = "sseNotPredefinedCategoriesCollection"
+				_selectedRoute = "activeChild"
 			)
 		)
 	)
@@ -111,6 +141,17 @@
 				_pointerOffset =	"-LM"
 				_modalWindowName =	"SC.Ui_windows.WINDOWS.DOCK"
 				_hasAssistant =		true
+			)
+		)
+	)
+
+	(block
+		(style (width = 100%))
+
+		(controller $Instance renderer='BettingTab'
+			(bind enabled "isBettingVisible")
+			(args
+				_isBettingSelected = "bettingRoute.isActive"
 			)
 		)
 	)
@@ -143,7 +184,11 @@
 		(style (width = 100%))
 
 		(controller $Instance renderer='NewbieQuestsTab'
-			(bind enabled "isNewbieQuestsVisible & newbieQuestsProgression.isFinalRewardClaimed")
+			(bind enabled "hasDefaultNewbieQuests & !isDefaultNewbieQuestsOnTop")
+			(args
+				_questEntity = "defaultNewbieQuestsEntity"
+				_selectedRoute = "activeChild"
+			)
 		)
 	)
 )

@@ -476,7 +476,11 @@
 
 		(var route:str = "tileContentInfo.tileContent.route ?: ''" (event "tileContentInfo.tileContent.evChanged"))
 		(var tagId:str = "tileContentInfo.tileContent.tagId ?: ''" (event "tileContentInfo.tileContent.evChanged"))
-		(var sseRoute:str = "tagId ? 'sse_' + tagId : ''")
+		(var contentType:str = "tileContentInfo.tileContent.contentType ?: ''" (event "tileContentInfo.tileContent.evChanged"))
+		(var isNewbieQuestType:bool = "contentType == SC.Common.TILE_CONTENT.NEWBIE_QUESTS")
+		(var sseRoute:str = "tagId	? isNewbieQuestType	? SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_' + tagId
+														: SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.SSE + '_' + tagId
+									: ''")
 		(var sseDynamicRouteEntity:dhEntity = "getPrimaryEntity(CC.route, sseRoute)")
 		(var url:str = "tileContentInfo.tileContent.url ?: ''" (event "tileContentInfo.tileContent.evChanged"))
 		(var skipURLTranslation:bool = "!isIn(url, SC.Ui_windows.GUI_URL.ALL)")
@@ -499,12 +503,6 @@
 
 	(macro MOUSE_HANDLER_BANNER
 		_methods = "[{
-						type:	tagId ? 'inputMapping.onAction' : '',
-						name:	'SSEProxyCommonUSS.selectTag',
-						args:	{	tagId: tagId,
-									skipDone: false }
-					},
-					{
 						type:	'inputMapping.onAction',
 						name:	'navigateTo',
 						args:	{	route: sseDynamicRouteEntity ? sseRoute : route,
@@ -526,9 +524,19 @@
 
 	(controller $Tooltip
 		(renderer = 'SimpleStatusTooltip')
+		(bind enabled "!isNewbieQuestType")
 		(args
 			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
 			_text = "tooltipText"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+
+	(controller $Tooltip
+		(renderer = 'NewbieQuestCategoryTooltip')
+		(bind enabled "isNewbieQuestType")
+		(args
+			_configID = "tagId"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
@@ -1090,10 +1098,9 @@
 
 	(macro MOUSE_HANDLER_BANNER
 		_methods = "[{
-				type: 'inputMapping.onAction',
-				name: 'navigateTo',
-				args: {	route: SC.Ui_windows.ROUTE.RATING,
-						data: { isPortBannerClicked: true }}
+				type: 'inputMapping.onRequest',
+				name: 'openModalRating',
+				args: {}
 					}]"
 	)
 
@@ -1140,13 +1147,16 @@
 
 		(struct markerData = PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.SNOWFLAKES"))
 		(var isNewMarkerVisible:bool = "markerData.markerType == SC.Ui_common.CONTENT_MARKER_TYPE.NEW")
-		(var isInactive:bool = "snowflakes.bonusSnowflakesCount == 0 || isIn(snowflakes.bannerState, SC.Ui_common.SNOWFLAKES_STATE.INACTIVE)")
+		(var isInactive:bool = "isIn(snowflakes.bannerState, SC.Ui_common.SNOWFLAKES_STATE.INACTIVE)")
 		(var isSmallBanner:bool = "_size == SC.Ui_common.TILE_SIZE.S")
 		(var isDisableState:bool = "isSmallBanner && isInactive")
 
 		(struct activeTip =		PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =	SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[	SC.Context_guiding_tip.TIP_TYPE.SNOWFLAKES_EVENT_START,
 																											SC.Context_guiding_tip.TIP_TYPE.SNOWFLAKES_EVENT_FINISH ]"))
+
+		(var shouldDeactivateTipChain:bool = "checkedTipId.value && activeTip.chainId == SC.Context_guiding_tip.TIP_CHAIN_ID.SNOWFLAKES_EVENT_FINISH")
+
 	)
 
 	(macro DECLARE_SCROLL_TARGET_INDEX
@@ -1171,6 +1181,11 @@
 				type: 'inputMapping.onAction',
 				name: isNewMarkerVisible ? 'makeSeen' : '',
 				args: { entityId: snowflakes.bonusTagSeasonEntity.id }
+			},
+			{
+				type: 'inputMapping.onAction',
+				name: shouldDeactivateTipChain ? 'deactivateTipChain' : '',
+				args: { tip_chain_id: activeTip.chainId}
 			}
 		]"
 	)
@@ -1746,8 +1761,12 @@
 		(var isActive:bool = "isIn(SC.Sse.SSE_STATUSES.ACTIVE, statusesCore)")
 
 		(var newbieQuestEntity:dhEntity = "getPrimaryEntity(CC.newbieQuest, sseTaskId)")
+		(var newbieQuestComponent:dhComponent = "newbieQuestEntity.newbieQuest")
 		(var isNewbieQuest:bool = "newbieQuestEntity != null")
 		(var taskId:number = "isNewbieQuest ? newbieQuestEntity.id : _sseId")
+		(var newbieQuestConfigID:str = "isNewbieQuest ? newbieQuestComponent.configID : ''")
+
+		(var hasHint:bool = "toBool(newbieQuestComponent.guidingTipId)" (event "newbieQuestComponent.evChanged"))
 
 		(var isManualRewardClaim:bool = "	sseEntity.sseChain.claimRewards ||
 											sseEntity.sseEpic.claimRewards ||
@@ -1764,16 +1783,18 @@
 
 		(var isAnimationEnabled:bool = "isTaskHighlighted && !isTaskCompletedBlock")
 
-		(var isPinnedTask:bool = "toBool(sseCore.pinnedAt)" (event "sseCore.evChanged"))
-		(struct nqInfo = GET_NQ_TYPE_ICON(_nqEntityId = "_sseId"))
-		(var pinHintPrefix:str = "isNewbieQuest ? 'IDS_NEWBIE_QUEST_' + nqInfo.iconType : 'IDS_SSE'")
+		(var isPinnedTask:bool = "toBool(sseCore.pinnedAt)" (event "sseCore.evPinnedAtChanged"))
+		(struct nqInfo = GET_NQ_TYPE_ICON(_nqEntityId = "taskId"))
+		(var pinHintPrefix:str = "nqInfo.isDefaultType ? 'IDS_NEWBIE_QUEST_' + nqInfo.iconType : 'IDS_SSE'")
 
 		(var bgState:number = " mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
 								rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
 											: SC.Ui_styles.BUTTON_STATE.UP")
 
 		(var isSseOpenEnded:bool =	"sseEntity.hasComponent(CC.sseOpenEnded)")
-		(var route:str = "isSseOpenEnded ? SC.Ui_windows.ROUTE.SSE_OPEN_ENDED : 'sse_' + sseCategoryId")
+		(var route:str = "	isSseOpenEnded	? SC.Ui_windows.ROUTE.SSE_OPEN_ENDED :
+							isNewbieQuest	? SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_' + newbieQuestConfigID
+											: SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.SSE + '_' + sseCategoryId")
 		(struct activeTip =	PULL_ACTIVE_GUIDING_TIP())
 	)
 
@@ -1803,6 +1824,11 @@
 																	type: 'inputMapping.onAction',
 																	name: 'navigateTo',
 																	args: { route: route }
+																},
+																{
+																	type: isNewbieQuest ? 'inputMapping.onRequest' : '',
+																	name: 'openNewbieQuestsFullList',
+																	args: { _configID: newbieQuestConfigID }
 																},
 																{
 																	type: 'inputMapping.onAction',
@@ -1872,7 +1898,7 @@
 			(renderer = 'NewbieQuestMotivatorBannerTooltip')
 			(bind enabled "isNewbieQuest")
 			(args
-				_questId = "taskId"
+				_questEntityId = "taskId"
 			)
 			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		)
@@ -1926,7 +1952,7 @@
 	)
 
 	(block
-		(bind visible "isNewbieQuest")
+		(bind visible "isNewbieQuest && hasHint")
 		(macro MOUSE_EVENTS_DISPATCHER "'hint_button_'")
 		(style
 			(position = "absolute")
@@ -1935,13 +1961,12 @@
 		)
 
 		(controller $Instance renderer='ShowHintButton'
-			(bind enabled "isNewbieQuest")
+			(bind enabled "isNewbieQuest && hasHint")
 			(args
-				_questId = "taskId"
+				_questEntityId = "taskId"
 			)
 		)
 	)
-
 	
 	(block
 		(macro MOUSE_EVENTS_DISPATCHER "'icon_pinned_'")
@@ -1956,7 +1981,7 @@
 		(controller $Tooltip
 			(renderer='SimpleStatusTooltip')
 			(args
-				_text = "pinHintPrefix + '_MOTIVATOR_UNPIN_HINT'"
+				_text = 'IDS_SSE_MOTIVATOR_UNPIN_HINT'
 				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
 			)
 			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
@@ -2006,9 +2031,10 @@
 								type: rewardEntity.rewardComponent.type,
 								subtype: rewardEntity.rewardComponent.subtype,
 								params: rewardEntity.rewardComponent.params,
+								rarity: rewardEntity.rewardComponent.rarity,
 								isPRMP: rewardEntity.rewardComponent.isPRMP }")
 
-		(var isPinnedTask:bool = "toBool(sseMotivator.core.pinnedAt)" (event "sseMotivator.core.evChanged"))
+		(var isPinnedTask:bool = "toBool(sseMotivator.core.pinnedAt)" (event "sseMotivator.core.evPinnedAtChanged"))
 
 		(var progressSourceEntityId:number = "sseMotivator.isChain ? sseMotivator.coreEntity.id : _sseId")
 
@@ -2137,38 +2163,48 @@
 (def element NewbieQuestMotivatorTask (	_sseId:number = 0,
 										_isMotivatorView:bool = true)
 	(scope
-		(struct newbieMotivator = GET_MOTIVATOR_NQ_INFO(_questId = "_sseId"))
-		(struct thresholsInfo = GET_NQ_THRESHOLDS_INFO())
+		(struct newbieMotivator = GET_MOTIVATOR_NQ_INFO(_questEntityId = "_sseId"))
+		(struct thresholsInfo = GET_NQ_THRESHOLDS_INFO(_configID = "newbieMotivator.configID"))
 	)
 
 	(class $Fullsize)
 	(style (backgroundColor = "NO_COLOR"))
 
-	(hblock
-		(style
-			(width = 100%)
-			(marginBottom = "M")
-			(bind paddingRight "newbieMotivator.isPinnedTask ? XS : 0px")
+	(block
+		(style (width = 100%))
+		(hblock
+			(bind visible "newbieMotivator.isDefaultType")
+			(style (bind paddingRight "newbieMotivator.isPinnedTask ? XS : 0px"))
+
+			(tf
+				(class $TextDefaultBoldNM)
+				(style (alpha = "TA"))
+				(bind text "subst('IDS_NEWBIE_QUEST_N_THRESHOLD', [], { level: thresholsInfo.completedThresholds + 1 })")
+			)
+			(tf
+				(class $TextDefaultBoldNM)
+				(style
+					(marginLeft = "XS")
+					(marginRight = "XXS")
+					(alpha = "TA")
+				)
+				(bind text "thresholsInfo.currentValue")
+			)
+			(tf
+				(class $TextDefaultNM)
+				(style (alpha = "TC"))
+				(bind text "'/' + thresholsInfo.maxValue")
+			)
 		)
 
 		(tf
-			(class $TextDefaultBoldNM)
-			(style (alpha = "TA"))
-			(bind text "subst('IDS_NEWBIE_QUEST_N_THRESHOLD', [], { level: thresholsInfo.completedThresholds + 1 })")
-		)
-		(tf
+			(bind visible "!newbieMotivator.isDefaultType")
 			(class $TextDefaultBoldNM)
 			(style
-				(marginLeft = "XS")
-				(marginRight = "XXS")
-				(alpha = "TA")
+	  			(alpha = "TA")
+				(bind paddingRight "newbieMotivator.isPinnedTask ? XS : 0px")
 			)
-			(bind text "thresholsInfo.currentValue")
-		)
-		(tf
-			(class $TextDefaultNM)
-			(style (alpha = "TC"))
-			(bind text "'/' + thresholsInfo.maxValue")
+			(bind text "toUpper(newbieMotivator.configTitle)")
 		)
 	)
 
@@ -2178,21 +2214,34 @@
 			(class $TextDefaultNM)
 			(style
 				(width = 100%)
+				(marginTop = "M")
 				(elideMode = true)
 				(alpha = "TC")
 				(bind maxHeight "_isMotivatorView ? 75px : 115px")
 			)
 			(bind text "newbieMotivator.text")
 		)
+
 		(block
 			(style
 				(hitTest = false)
+				(height = 100%)
 				(marginRight = -6px)
 				(align = "center|middle")
 			)
 
 			(element SingleNewbieQuestReward
-				_questId = "_sseId"
+				_questEntityId = "_sseId"
+			)
+		)
+	)
+
+	(block
+		(style (width = 100%))
+		(controller $Instance renderer='NewbieQuestProgress'
+			(bind enabled "newbieMotivator.isProgressBarVisible")
+			(args
+				_questEntityId = "_sseId"
 			)
 		)
 	)
@@ -2204,11 +2253,7 @@
 	(scope
 		(struct routeEventsData = ROUTE_MENU_DATA(_route = "SC.Ui_windows.ROUTE.EVENTS"))
 
-		(var sseMotivatorCollection:dhCollection = "getCollection(CC.sseCore)")
-		(var sseMotivatorComingSoonCollection:dhCollection = "getCollection(CC.sseCore).getChildByPath('motivator.withMotivationPriority.comingSoon.sorted')"
-																									(event "sseMotivatorCollection.evChildAdded")
-																									(event "sseMotivatorCollection.evChildRemoved")
-																									(event "sseMotivatorCollection.evChildUpdated"))
+		(var sseMotivatorComingSoonCollection:dhCollection = "getCollectionByPath(CC.sseCore, 'motivator.withMotivationPriority.comingSoon.sorted')")
 
 		(var sseEntity:dhEntity =	"getEntity(_sseId)")
 		(var statuses:array =		"sseEntity.sseCore.statuses ?: []" (event "sseEntity.sseCore.evStatusesChanged"))
@@ -2301,13 +2346,12 @@
 
 	(macro MOUSE_HANDLER_BANNER
 		_methods = "[{
-			type: 'inputMapping.onAction',
-			name: 'navigateTo',
-			args: {	route: SC.Ui_windows.ROUTE.ACCOUNT_LEVELING,
-					data: { promoRewardBattles: promoRewardBattles,
-							promoRewardLevel: promoRewardLevel,
-							isPortBannerClicked: true,
-							rewardTypeReason: AL_REWARD_TYPE_PROMO } }
+			type: 'inputMapping.onRequest',
+			name: 'openModalAccountLeveling',
+			args: { _pageData: { promoRewardBattles: promoRewardBattles,
+								promoRewardLevel: promoRewardLevel,
+								isPortBannerClicked: true,
+								rewardTypeReason: AL_REWARD_TYPE_PROMO } }
 		}]"
 	)
 
@@ -2346,6 +2390,9 @@
 		(var metaEventEntity:dhEntity = "getSingleEntity(CC.metaEvent)")
 		(var isActiveState:bool = "metaEventEntity.metaEvent.state == SC.Common.META_EVENT_STATE.ACTIVE" (event "metaEventEntity.metaEvent.evChanged"))
 		(struct metaEventProgression = PULL_META_EVENT_PROGRESSION(_component="metaEventEntity.metaEvent"))
+		(var postProgressionEntity:dhEntity = "getCollectionByPath(CC.metaEventThreshold, 'byThresholdType.' + SC.Common.META_EVENT_THRESHOLD_TYPE.POST_PROGRESSION).firstEntity")
+		(var postProgressionThresholdId:number = "postProgressionEntity.metaEventThreshold.thresholdId ?: 0" (event "postProgressionEntity.metaEventThreshold.evChanged"))
+		(var countCompleted:number = "postProgressionEntity.metaEventPostProgressionThreshold.countCompleted ?: 0" (event "postProgressionEntity.metaEventPostProgressionThreshold.evChanged"))
 
 		(struct markerData = PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.META_EVENT"))
 		(var isRewardMarker:bool = "markerData.markerType == SC.Ui_common.CONTENT_MARKER_TYPE.REWARD")
@@ -2384,6 +2431,14 @@
 					_textClass = '$TextDefaultBold22NM'
 					_currentValue = "metaEventProgression.currentThreshold"
 					_maxValue = "metaEventProgression.mainProgression.length"
+				)
+			)
+
+			(controller $Instance renderer='EventBannerCounter'
+				(bind enabled "metaEventProgression.isCompleted && !isRewardMarker")
+				(args
+					_textClass = '$TextDefaultBold22NM'
+					_count = "postProgressionThresholdId + countCompleted"
 				)
 			)
 		)
@@ -2506,7 +2561,7 @@
 	(macro STRUCT_CLICK_HANDLER
 		_mouseHandler =	"mouseHandler"
 		_methods =		"[	{ type: 'inputMapping.onAction',	name: 'navigateTo',							args: {	route:	SC.Ui_windows.ROUTE.SAGA,
-																												data:	{ sagaID: sagaID } } },
+																													data:	{ sagaID: sagaID } } },
 							{ type: 'inputMapping.onAction',	name: isNewMarkerVisible ? 'makeSeen' : '',	args: {	entityId: sagaEntity.id } } ]"
 	)
 
@@ -2539,5 +2594,102 @@
 			_sagaID = "sagaID"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element EventBannerAlbumEvent (_size:number = "SC.Ui_common.TILE_SIZE.M")
+	(scope
+		(macro MOUSE_HANDLER_SCOPE)
+		(struct serverTime = SERVER_TIME())
+
+		(var albumEventEntity:dhEntity = "getSingleEntity(CC.albumEvent)")
+		(var albumEvent:dhComponent =	"albumEventEntity.albumEvent")
+		(var albumID:number =			"albumEvent.albumID")
+		(var finalStatsTime:number =	"albumEvent.finalStatsTime ?: 0")
+
+		(var isFinalStatsTimeReached:bool = "finalStatsTime <= serverTime.value")
+
+		(var collectionAlbumEntity:dhEntity =	"getPrimaryEntity(CC.collectionAlbum, albumID)")
+		(var collectionAlbum:dhComponent =		"collectionAlbumEntity.collectionAlbum")
+		(var collectionCards:array =			"collectionAlbum.cards ?: []"		(event "collectionAlbum.evUpdate"))
+		(var ownCards:array =					"collectionAlbum.ownCards ?: []"	(event "collectionAlbum.evUpdate"))
+		(var collectionCardsAmount:number =		"collectionCards.length")
+		(var ownCardsAmount:number =			"ownCards.length")
+
+		(var isProgressionVisible:bool = "(collectionCardsAmount != ownCardsAmount) && (ownCardsAmount > 0) && !isFinalStatsTimeReached")
+
+		(struct markerData = PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.ALBUM_EVENT"))
+	)
+
+	(class $Fullsize)
+	(style (backgroundColor = "NO_COLOR"))
+
+	(macro PORT_BANNER_CHANGE_ALPHA_BY_TRIGGER_ANIM
+		_triggerExpression = "isFinalStatsTimeReached"
+	)
+
+	(macro MOUSE_HANDLER_BANNER
+		_methods =	"[{ type: 'inputMapping.onAction',	name: 'navigateTo',		args: { route: SC.Ui_windows.ROUTE.ALBUM_EVENT } }]"
+	)
+
+	(hblock
+		(class $EventBanner)
+		(element EventBannerTitle
+			_title =	'IDS_ALBUM_EVENT_TITLE'
+			_size =		"_size"
+		)
+
+		(block
+			(controller $Instance renderer='EventBannerDividedCounter'
+				(bind enabled "isProgressionVisible")
+				(args
+					_textClass =	'$TextDefaultBold22NM'
+					_currentValue =	"ownCardsAmount"
+					_maxValue =		"collectionCardsAmount"
+				)
+			)
+		)
+	)
+
+	(controller $Instance renderer='EventBannerMarkers'
+		(bind enabled "markerData.isVisible")
+		(args
+			_isNewMarker =		"markerData.markerType == SC.Ui_common.CONTENT_MARKER_TYPE.NEW"
+			_isActionMarker =	"markerData.markerType == SC.Ui_common.CONTENT_MARKER_TYPE.CALL_TO_ACTION"
+			_text =				'IDS_ALBUM_EVENT_CTA_MARKER'
+			_size =				"_size"
+		)
+	)
+)
+
+(def element EventDigestBanner ()
+	(scope
+		(macro MOUSE_HANDLER_SCOPE)
+		(var digestBannerState:dhComponent = "getSingleComponent(CC.digestBannerState)")
+	)
+
+	(class $Fullsize)
+	(style (backgroundColor = "NO_COLOR"))
+
+	(macro MOUSE_HANDLER_BANNER
+		_methods = "[{
+						type: 'inputMapping.onRequest',
+						name: 'showSysMessageDigestScreen',
+						args: { containerId: digestBannerState.containerId }
+					}]"
+	)
+
+	(block
+		(class $EventBanner)
+		(element EventBannerTitle
+			_title = 'IDS_DOCK_BANNER_DIGEST'
+			_size = "SC.Ui_common.TILE_SIZE.S"
+		)
+	)
+
+	(element EventBannerMarkers
+		_isActionMarker = true
+		_text = 'IDS_DIGEST_BANNER_MARKER_SEE_MAIN'
+		_size = "SC.Ui_common.TILE_SIZE.S"
 	)
 )

@@ -1,0 +1,270 @@
+(def constant RARE_BEAST_INDEX_TO_NAME
+	{
+		1:	'PJSB559_Black_Iwami',
+		2:	'PJSC509_Black_Azuma',
+		3:	'PJSC598_Black_Atago',
+		4:	'PGSC598_Black_Mainz',
+		5:	'PGSB548_Black_Odin',
+		6:	'PBSD598_Black_Cossack',
+		7:	'PFSB598_Black_Gascogne',
+		8:	'PGSC588_Black_Prinz_Eugen',
+		9:	'PRSC568_Black_Lazo',
+		10:	'PASB598_Black_Massachusetts',
+		11:	'PJSD598_Black_Asashio',
+		12:	'PFSB599_Black_Jean_Bart',
+		13:	'PWSD599_Black_Jager',
+		14:	'PASB599_Black_Kearsarge',
+		15:	'PUSC590_Black_Brisbane',
+		16:	'PISC590_Black_Napoli',
+		17:	'PASC599_Black_Alaska',
+		18:	'PGSB599_Black_Pommern',
+		19:	'PJSC590_Black_Yoshino',
+		20:	'PRSC530_Black_Smolensk',
+		21:	'PBSB520_Zeus',
+		22:	'PJSB599_Owari_no_Oni',
+		23:	'PRSC549_Russian_Alaska',
+		24:	'PISC111_Piemonte'
+	}
+)
+
+(def constant RARE_BEAST_TOTAL_WAVES 4)
+
+(def element RareBeastTasks ()
+	(scope
+		(struct currentWave = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.ENEMY_WAVES_COUNTER"))
+		(struct killsCounter = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_KILLS_COUNTER"))
+		(struct enemiesToKill = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_ENEMIES_COUNT"))
+
+		(var killsCounter:number = "killsCounter.value ?: 0")
+		(var enemiesToKill:number = "enemiesToKill.value ?: 28") 
+
+		(var taskProgress:number = "100 * killsCounter/enemiesToKill")
+
+		(var battleStateComponent:dhComponent =	"getSingleComponent(CC.battleState)")
+		(var battleState:number = "battleStateComponent.battleState" (event "battleStateComponent.evBattleStateChanged"))
+		(var isNotBattleStateCountdown:bool = "battleState != SC.Common.CLIENT_BATTLE_STATE.COUNTDOWN")
+	)
+
+	(style
+		(width = 340px)
+		(borderRadius = "XS")
+		(backgroundColor = "BATTLE_SEMI_TRANSPARENT_BACKGROUNDS.BG_LIGHT")
+		(padding = "SXS")
+		(marginBottom = "XXS")
+		(alpha = "isNotBattleStateCountdown ? 1 : 0")
+	)
+
+	(controller $Animation
+		(bindcall play
+			duration = 0.3
+			easing = "Easing.quad_out"
+			to = "{ alpha: 1 }"
+			delay = 1.25
+			(bind enabled "isNotBattleStateCountdown")
+		)
+	)
+
+	(hblock
+		(style
+			(width = 100%)
+			(marginBottom = "SXS")
+		)
+		(tf
+			(class $TextDefaultBoldNM)
+			(style (width = 100%))
+			(text = 'IDS_RARE_BEAST_MAIN_BATTLE_TASK')
+		)
+
+		(tf
+			(class $TextDefaultBoldNM)
+			(bind text "killsCounter + '/' + enemiesToKill")
+		)
+	)
+
+	(element AnimatedProgressBar
+		_startProgress = 0
+		_progress = "taskProgress < 100 ? taskProgress : 100"
+		_size = "SIZE.SMALL"
+		_isRounded = false
+	)
+)
+
+(def element RareBeastWaveNotificationMessageContainer ()
+	(scope
+		(struct currentWave = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.ENEMY_WAVES_COUNTER"))
+		(struct RareBeast1Logger = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST1LOGGER"))
+		(struct RareBeast2Logger = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST2LOGGER"))
+
+		(struct RarebeastWave1 = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_1"))
+		(struct RarebeastWave2 = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_2"))
+		(struct RarebeastWave3 = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_3"))
+		(struct RarebeastWave4 = PULL_STORAGE_INFO(_primaryKey = "SC.Battle.SCENARIO_STORAGE.RAREBEAST_4"))
+
+		(var rareBeastInWaves:array = "[RarebeastWave1.value, RarebeastWave2.value, RarebeastWave3.value, RarebeastWave4.value]")
+		(var hasRareBeastInWave:bool = "toBool(rareBeastInWaves[currentWave.value - 1])")
+
+		(var rareBeastId:number = "hasRareBeastInWave	? currentWave.value == RARE_BEAST_TOTAL_WAVES	? RareBeast2Logger.value
+																										: RareBeast1Logger.value
+														: 0")
+	)
+
+	(style
+		(width = 720px)
+		(align = "center")
+	)
+
+	(controller $FxInstance lifetime="15" renderer='RareBeastWaveNotificationMessage'
+		(bindcall create (bind trigger "currentWave.value"))
+		(args
+			_waveNumber = "currentWave.value"
+			_rareBeastId = "rareBeastId"
+		)
+	)
+)
+
+(def element RareBeastWaveNotificationMessage (_waveNumber:number, _rareBeastId:number)
+	(scope
+		(event evShowPhaseTask)
+		(event evHidePhaseTask)
+
+		(var imageName:str = "_rareBeastId != 0 ? 'url:../battle_hud/battle_stats/battle_countdown/rare_beasts/' + RARE_BEAST_INDEX_TO_NAME[_rareBeastId] + '.png'
+												: 'url:../battle_hud/battle_stats/battle_countdown/RARE_BEAST_wave_' + toString(_waveNumber) + '.png'")
+
+		
+		(var textOnActivationDuration:number = 0.25)
+		(var iconOnActivationDuration:number = 0.15)
+
+		(var motionBlurValue:number = 0)
+
+		(controller $Animation 
+			(bindcall play
+				duration="textOnActivationDuration - 0.1"
+				from="{motionBlurValue: 5}"
+				to="{motionBlurValue: 0}"
+				easing="Easing.back_out"
+				(event "evShowPhaseTask")
+			)
+
+			(bindcall play
+				duration="textOnActivationDuration - 0.1"
+				from="{motionBlurValue: 0}"
+				to="{motionBlurValue: 5}"
+				easing="Easing.back_out"
+				(event "evHidePhaseTask")
+			)
+		)
+	)
+
+	(style
+		(width = 100%)
+		(align = "center")
+	)
+
+	
+	(dispatch evShowPhaseTask args="{_isVisible: true}" on='addedToStage')
+	(dispatch evHidePhaseTask args="{_isVisible: false}" delay="10" on='addedToStage')
+	(bindcall externalCall 'sound.playSetSoundDirect' "['halloween2020_rule_message', 'regular']" init=false watch=false (event "evShowPhaseTask"))
+
+
+	(block
+		(style
+			(alpha = 0)
+			(marginBottom = "S")
+			(pivotY = 50%)
+			(pivotX = 50%)
+			(width = 140px)
+			(height = 140px)
+			(backgroundSize = "cover")
+			(bind backgroundImage "imageName")
+		)
+
+		(controller $Animation 
+			(bindcall play
+				duration="iconOnActivationDuration"
+				from="{alpha: 0, visualScaleX: 0.5, visualScaleY: 0.5}"
+				to="{alpha: 1, visualScaleX: 1, visualScaleY: 1}"
+				(event "evShowPhaseTask")
+			)
+
+			(bindcall play
+				duration="iconOnActivationDuration"
+				from="{alpha: 1, visualScaleX: 1, visualScaleY: 1}"
+				to="{alpha: 0, visualScaleX: 0.5, visualScaleY: 0.5}"
+				(event "evHidePhaseTask")
+			)
+		)
+	)
+
+	(tf
+		(class $TextDefaultBold28NM)
+		(style
+			(width = 100%)
+			(marginBottom = "M")
+			(textAlign = "center")
+			(alpha = 0)
+			(filters 
+				(blur
+					(bind blurX "abs(motionBlurValue)")
+					(blurY = 0.0)
+				)
+			)
+		)
+
+		(controller $Animation 
+			(bindcall play
+				duration="textOnActivationDuration"
+				from="{alpha: 0, visualOffsetX: -280px}"
+				to="{alpha: 1, visualOffsetX: 0px}"
+				easing="Easing.back_out"
+				(event "evShowPhaseTask")
+			)
+
+			(bindcall play
+				duration="textOnActivationDuration"
+				from="{alpha: 1, visualOffsetX: 0px}"
+				to="{alpha: 0, visualOffsetX: -280px}"
+				easing="Easing.back_out"
+				(event "evHidePhaseTask")
+			)
+		)
+
+		(bind text "'IDS_RARE_BEAST_WAVE_' + _waveNumber")
+	)
+
+	(tf
+		(class $TextDefaultBold20NM)
+		(style
+			(width = 100%)
+			(textAlign = "center")
+			(alpha = 0)
+			(marginBottom = "MS")
+			(filters 
+				(blur
+					(bind blurX "abs(motionBlurValue)")
+					(blurY = 0.0)
+					(quality = 1)
+				)
+			)
+		)
+
+		(controller $Animation 
+			(bindcall play
+				duration="textOnActivationDuration"
+				from="{alpha: 0, visualOffsetX: 280px}"
+				to="{alpha: 1, visualOffsetX: 0px}"
+				easing="Easing.back_out"
+				(event "evShowPhaseTask")
+			)
+
+			(bindcall play
+				duration="textOnActivationDuration"
+				from="{alpha: 1, visualOffsetX: 0px}"
+				to="{alpha: 0, visualOffsetX: 280px}"
+				easing="Easing.back_out"
+				(event "evHidePhaseTask")
+			)
+		)
+
+		(text = 'IDS_RARE_BEAST_WAVE_TASK')
+	)
+)

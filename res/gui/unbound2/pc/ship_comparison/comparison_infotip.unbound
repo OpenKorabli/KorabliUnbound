@@ -1,0 +1,550 @@
+(def constant SHIP_CHOOSER_INFOTIP_WIDTH 360px)
+(def constant SHIP_CHOOSER_INFOTIP_HEIGHT 480px)
+
+(def constant SHIP_COMPARISON_SHIP_LINE_ICON_ALPHA "{
+	SC.Ui_styles.BUTTON_STATE.DOWN: 0.9,
+	SC.Ui_styles.BUTTON_STATE.OVER: 1,
+	SC.Ui_styles.BUTTON_STATE.UP: 0.85
+}")
+
+
+(def element ShipPickerInfotip (_shipPickerType:str, _scrollRendererContent:str)
+	(scope
+		(event evNationRadioButtonClicked)
+		(event evShipTypeRadioButtonClicked)
+		(event evShipLevelRadioButtonClicked)
+
+		(var shipPicker:dhComponent =		"getPrimaryComponent(CC.shipPicker, _shipPickerType)")
+		(var nations:array =				"shipPicker.shipNations ?: []"			(event "shipPicker.evChanged"))
+		(var activeNation:str =				"shipPicker.selectedNation ?: ''"		(event "shipPicker.evChanged"))
+		(var shipTypes:array =				"shipPicker.shipTypes ?: []"			(event "shipPicker.evChanged"))
+		(var availableShipTypes:array =		"shipPicker.availableShipTypes ?: []"	(event "shipPicker.evChanged"))
+		(var activeShipType:str =			"shipPicker.selectedShipType ?: ''"		(event "shipPicker.evChanged"))
+		(var shipLevels:array =				"shipPicker.shipLevels ?: []"			(event "shipPicker.evChanged"))
+		(var availableShipLevels:array =	"shipPicker.availableShipLevels ?: []"	(event "shipPicker.evChanged"))
+		(var activeShipLevel:number =		"shipPicker.selectedShipLevel ?: 0"		(event "shipPicker.evChanged"))
+		(var availableShipIds:array =		"shipPicker.availableShipIds ?: []"		(event "shipPicker.evChanged"))
+
+		(var isAvailableShipFilters:bool = "nations.length > 0 && shipTypes.length > 0 && shipLevels.length > 0")
+	)
+
+	(bindcall externalCall 'inputMapping.onAction' "['shipPicker.changeNation', { profileId: shipPicker.profileId, nation: $event.item }]" watch=false (event "evNationRadioButtonClicked"))
+	(bindcall externalCall 'inputMapping.onAction' "['shipPicker.changeShipType', { profileId: shipPicker.profileId, shipType: $event.item }]" watch=false (event "evShipTypeRadioButtonClicked"))
+	(bindcall externalCall 'inputMapping.onAction' "['shipPicker.changeShipLevel', { profileId: shipPicker.profileId, shipLevel: $event.item }]" watch=false (event "evShipLevelRadioButtonClicked"))
+
+	(name = "'ShipPicker_' + _shipPickerType")
+
+	(style (width = "SHIP_CHOOSER_INFOTIP_WIDTH"))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND _isInfotip="true")
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element ShipPickerFilterControls
+			_nations = "nations"
+			_selectedNation = "activeNation"
+			_shipTypes = "shipTypes"
+			_availableShipTypes = "availableShipTypes"
+			_selectedShipType = "activeShipType"
+			_shipLevels = "shipLevels"
+			_availableShipLevels = "availableShipLevels"
+			_selectedShipLevel = "activeShipLevel"
+			_nationEvent = 'evNationRadioButtonClicked'
+			_shipTypeEvent = 'evShipTypeRadioButtonClicked'
+			_shipLevelEvent = 'evShipLevelRadioButtonClicked'
+		)
+
+		(block
+			(style (width = 100%))
+
+			(controller $Instance renderer="_scrollRendererContent"
+				(args
+					_availableShipIds =			"availableShipIds"
+					_isAvailableShipTypesList =	"shipTypes.length > 0"
+					_isAvailableShipFilters =	"isAvailableShipFilters"
+				)
+			)
+		)
+	)
+)
+
+
+(def element ComparisonScrollArea (_availableShipIds:array)
+	(style
+		(width = 100%)
+		(height = 300px)
+		(marginTop = "-XS")
+		(paddingLeft = "-M")
+		(paddingRight = "-M")
+	)
+
+	(scrollArea
+		(class $Fullsize)
+
+		(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+			_singleStep = "40px"
+			_isContrastScrollBar = "true"
+		)
+		(repeatController = 'ComparisonShipLineContainer')
+		(scrollPerItem = true)
+
+		(content
+			(style
+				(width = 100%)
+				(padding = "XS")
+				(vgap = "S")
+			)
+
+			(controller $Repeat renderer='InfotipShipLine' name='ComparisonShipLineContainer'
+				(bind items "_availableShipIds")
+				(args
+					_shipId = "$item"
+					_methods = "[{
+									type:	'direct.action',
+									name:	'comparison.addShip',
+									args:	[ $item ]
+								}]"
+					_hasInviteIcon = true
+				)
+			)
+		)
+	)
+)
+
+
+(def element ShipPickerFilterControls (	_nations:array,
+										_selectedNation:str,
+										_shipTypes:array,
+										_availableShipTypes:array,
+										_selectedShipType:str,
+										_shipLevels:array,
+										_availableShipLevels:array,
+										_selectedShipLevel:number,
+										_nationEvent:str,
+										_shipTypeEvent:str,
+										_shipLevelEvent:str )
+	(style (width = 100%))
+
+	(htile
+		(style
+			(width = 100%)
+			(gap = "S")
+		)
+
+		(controller $Repeat renderer='NationRadioButton'
+			(bind items "_nations")
+			(args
+				_selected = "_selectedNation == $item"
+				_renderElement = 'RadioNationButton'
+				_renderArgs = "{ _shipCountry: $item }"
+				_dispatchedEv = "_nationEvent"
+				_dispatchParams = "{ item: $item }"
+			)
+		)
+	)
+
+	(element TooltipSystemHorizontalDivider)
+
+	(htile
+		(style
+			(width = 100%)
+			(gap = "S")
+		)
+
+		(controller $Repeat renderer='ImageRadioButton'
+			(bind items "_shipTypes")
+			(args
+				_selected = "_selectedShipType == $item"
+				_enabled = "$item in _availableShipTypes"
+				_renderElement = 'RadioShipTypeButton'
+				_renderArgs = "{ _shipType: $item, _nation: _selectedNation, _shipLevel: _selectedShipLevel }"
+				_dispatchedEv = "_shipTypeEvent"
+				_dispatchParams = "{ item: $item }"
+				_size = "SIZE.MEDIUM"
+			)
+		)
+	)
+
+	(element TooltipSystemHorizontalDivider)
+
+	(htile
+		(style
+			(width = 100%)
+			(gap = "S")
+		)
+
+		(controller $Repeat renderer='ImageRadioButton'
+			(bind items "_shipLevels")
+			(args
+				_selected = "_selectedShipLevel == $item"
+				_enabled = "$item in _availableShipLevels"
+				_renderElement = 'RadioShipLevelButton'
+				_renderArgs = "{ _shipType: _selectedShipType, _nation: _selectedNation, _shipLevel: $item }"
+				_dispatchedEv = "_shipLevelEvent"
+				_dispatchParams = "{ item: $item }"
+				_size = "SIZE.MEDIUM"
+			)
+		)
+	)
+
+	(element TooltipSystemHorizontalDivider)
+)
+
+
+(def element ShipComparisonInfotip ()
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+
+		(var comparedShipsCollection:dhCollection = "getCollection(CC.comparedShip).getChildByPath('bySlot')")
+		(var comparedShipsCount:number = "comparedShipsCollection.length")
+		(var hasComparedShips:bool = "comparedShipsCount > 0")
+		(var isShipListFull:bool = "comparedShipsCount == MAX_COMPARISON_SLOTS")
+	)
+
+	(macro HIDE_UI_ON_SHIPOVERVIEW)
+
+	(style (width = 320px))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP _isInfotip="true")
+
+	(element INFOTIP_SYSTEM_DEFAULT_CONTAINER _hasInsideOffset=false
+		(hblock
+			(style
+				(width = 100%)
+				(padding = "SXS")
+			)
+
+			
+			(tf
+				(class $TextDefaultBold20NM)
+				(style
+					(width = 100%)
+					(marginRight = "XS")
+					(alpha = "TA")
+				)
+				(text = 'IDS_INFOTIP_COMPARISON_HEADER')
+			)
+
+			
+			(element DefaultDividedCounter
+				_curValueTextClass = '$TextDefaultBold18NM'
+				_curValue = "comparedShipsCount"
+				_maxValue = "MAX_COMPARISON_SLOTS"
+			)
+		)
+
+		(element HorizontalDividerTwoPx)
+
+		(block
+			(style
+				(width = 100%)
+				(padding = "SXS")
+			)
+
+			
+			(block
+				(style
+					(width = 100%)
+					(vgap = "XS")
+				)
+
+				(controller $Repeat renderer='ComparisonInfotipShipLineItemNM'
+					
+					(bind count "comparedShipsCollection.length")
+					(args
+						_shipId = "comparedShipsCollection.getEntityAtIndex($index).comparedShip.id"
+						_isShipListFull = "isShipListFull"
+						_slotIndex = "$index"  
+					)
+				)
+			)
+
+			
+			(block
+				(bind visible "!isShipListFull")
+				(style
+					(width = 100%)
+					(bind marginTop "hasComparedShips ? XS : 0px")
+				)
+
+				(controller $Instance renderer='ComparisonInfotipShipLineItemNM'
+					(bind enabled "!isShipListFull")
+				)
+			)
+		)
+
+		(element HorizontalDividerTwoPx)
+
+		(hblock
+			(style
+				(width = 100%)
+				(padding = "SXS")
+			)
+
+			
+			(block
+				(style (marginRight = "S"))
+				(element DefaultButton
+					_size = "SIZE.SMALL"
+					_width = 144px
+					_type = "SC.Ui_styles.BUTTON_TYPE.DEFAULT"
+					_label = 'IDS_INFOTIP_GO_TO_COMPARISON'
+					_methods = "[{type: 'inputMapping.onAction', name: 'openShipComparison', args: {}}]"
+				)
+			)
+
+			
+			(element DefaultButton
+				_enabled = "hasComparedShips"
+				_size = "SIZE.SMALL"
+				_width = 144px
+				_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+				_label = 'IDS_INFOTIP_REMOVE_ALL_COMPARISON_LIST'
+				_methods = "[{ type: 'inputMapping.onRequest', name: 'showModalClearComparisonList', args: {} }]"
+			)
+		)
+	)
+)
+
+
+(def element ComparisonInfotipShipLineItemNM (_isShipListFull:bool, _slotIndex:number, _shipId:number = 0)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var hasShipToShow:bool = "toBool(_shipId)")
+		(var renderItem:str = "hasShipToShow ? 'ShipLineItemNM' : 'ComparisonInfotipEmptyLineItemNM'")
+		(var isMainShip:bool = "hasShipToShow && $index == 0")
+		(var shipStereotypeWidth:str = "mouseHandler.rollOver ? '220px' : '100%'")
+	)
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_SOUND_HANDLER
+		_enabled = "!hasShipToShow"
+		_mouseHandler = "mouseHandler"
+		_soundSet = "'button_secondary'"
+	)
+
+	(style
+		(flow = "horizontal")
+		(align = "left|middle")
+		(width = 100%)
+		(height = 32px)
+		(alpha = 0)
+		(bind marginBottom "isMainShip && hasShipToShow ? XS : 0px")
+	)
+
+	(controller $Animation
+		(bindcall play	duration=0.2
+						easing="Easing.quad_in_out"
+						from="{alpha: 0}"
+						to="{alpha: 1}"
+						on='addedToStage'
+		)
+	)
+
+	(element ControlBackground
+		_mouseDown = "hasShipToShow ? false : mouseHandler.mouseDown"
+		_mouseOver = "mouseHandler.rollOver"
+		_isSelected = "isMainShip"
+		_isSelectedStateInteractive = true
+	)
+
+	
+	(block
+		(class $Fullsize)
+		(style
+			(align = "left|middle")
+			(paddingLeft = "S")
+			(paddingRight = "S")
+		)
+
+		(controller $Instance
+			(bind renderer "renderItem")
+			(args
+				_shipId = "_shipId"
+				_withFlag = true
+				_isFullName = true
+				_width = "shipStereotypeWidth"
+			)
+		)
+	)
+
+	
+	(block
+		(bind visible "hasShipToShow && mouseHandler.rollOver")
+		(style
+			(height = 100%)
+			(paddingRight = "S")
+		)
+
+		(controller $Instance renderer = 'ComparisonInfotipShipLineControls'
+			(bind enabled "hasShipToShow")
+			(args
+				_shipIndex = "_slotIndex"
+				_isShipListFull = "_isShipListFull"
+				_isAllContentReady = true
+			)
+		)
+	)
+
+	
+	(controller $Tooltip
+		(bind enabled "!hasShipToShow")
+		(renderer = 'ShipPickerInfotip')
+		(args
+			_shipPickerType = "SC.Common.SHIP_PICKER_PROFILE.COMPARISON"
+			_scrollRendererContent = 'ComparisonScrollArea'
+		)
+		(macro DEFAULT_INFOTIP_BEHAVIOUR)
+		(align = "bottom")
+		(offset = "{ x: 30px, y: 0px }")
+	)
+)
+
+
+(def element ComparisonInfotipEmptyLineItemNM ()
+	(class $Fullsize)
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+	)
+
+	(block
+		(style
+			(width = 14px)
+			(height = 14px)
+			(backgroundImage = 'url:../service_kit/icons/icon_invite.png')
+			(backgroundSize = "cover")
+		)
+	)
+
+	(tf
+		(class $TextDefaultNM)
+		(style
+			(alpha = "TS")
+			(marginLeft = 6px)
+		)
+		(text = 'IDS_ADD_SHIP_TO_COMPARISON')
+	)
+)
+
+
+(def element ComparisonInfotipShipLineControls (_shipIndex:number, _isShipListFull:bool, _isAllContentReady:bool = false)
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+		(height = 100%)
+	)
+
+	(block
+		(style (bind marginRight "$index != 0 ? XS : 0px"))
+		
+		(controller $Instance renderer='ImageButton'
+			(bind enabled "$index != 0")
+			(args
+				_enabled = "_isAllContentReady"
+				_width = 12px
+				_height = 12px
+				_backgroundImage = 'url:../service_kit/icons/icon_pin.png'
+				_methods = "[ { type: 'direct.action',
+								name: 'comparison.makePrimary',
+								args: { shipIndex: _shipIndex }
+							} ]"
+			)
+		)
+
+		(controller $Tooltip
+			(renderer = 'SimpleStatusTooltip')
+			(args
+				_text = 'IDS_TOOLTIP_MAKE_SHIP_PRIMARY'
+				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(style (bind marginRight "!_isShipListFull ? XS : 0px"))
+		(controller $Instance renderer='ImageButton'
+			(bind enabled "!_isShipListFull")
+			(args
+				_enabled = "_isAllContentReady"
+				_width = 12px
+				_height = 12px
+				_backgroundImage = 'url:../service_kit/icons/icon_duplicate.png'
+				_methods = "[ { type: 'direct.action',
+								name: 'comparison.cloneShip',
+								args: { shipIndex: _shipIndex }
+							} ]"
+			)
+		)
+
+		(controller $Tooltip
+			(renderer = 'SimpleStatusTooltip')
+			(args
+				_text = 'IDS_TOOLTIP_DUPLICATE_COMPARISON_SHIP'
+				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(style
+			(marginLeft = "XXS")
+			(bind alpha "_isAllContentReady ? 1 : 0.5")
+		)
+		(element CloseButton
+			_isDisabled = "!_isAllContentReady"
+			_methods = "[{type: 'direct.action', name: 'comparison.removeShip', args: {shipIndex: _shipIndex}}]"
+			_tooltipText = 'IDS_TOOLTIP_REMOVE_FROM_COMPARISON'
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+		)
+	)
+)
+
+(def element ComparisonMenuTooltip (_shipId:number)
+	(scope
+		(var comparedShipsCollection:dhCollection = "getCollection(CC.comparedShip)")
+	)
+
+	(class $ContextMenuDimensions)
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND _isInfotip="true")
+
+	(element INFOTIP_SYSTEM_DEFAULT_CONTAINER _hasInsideOffset = true
+
+		
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer = 'ContextMenuItem'
+				(args
+					_enabled = "comparedShipsCollection.length < MAX_COMPARISON_SLOTS"
+					_title = 'IDS_ADD_TO_COMPARISON'
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.DEFAULT"
+					_methods = " [	{	type:	'direct.action',
+										name:	'comparison.addShip',
+										args:	{shipId: _shipId } } ]"
+				)
+			)
+
+			(controller $Tooltip
+				(bind enabled "comparedShipsCollection.length == MAX_COMPARISON_SLOTS")
+				(renderer = 'SimpleStatusTooltip')
+				(args
+					_text = 'IDS_TOOLTIP_SHIP_LIMIT'
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+			)
+		)
+	)
+)
+
+(def element RadioShipLevelButton (_args:dict)
+	(element CheckBoxTextLabel
+		_label = "shipLevelsToRoman(toNumber(_args._shipLevel), true)"
+		_maxTfWidth = "_args._maxTfWidth"
+	)
+)

@@ -91,7 +91,7 @@
 	)
 )
 
-(def element InstallAllModernizations (_countModernizations:number)
+(def element InstallAllModernizations (_countModernizations:number, _isInCompare:bool = false)
 	(scope
 		(macro PULL_SHIP_ID)
 		(var ownShipEntity:dhEntity = "getPrimaryEntity(CC.ownShip, viewedShipId)")
@@ -110,20 +110,20 @@
 		(var isAnyEmptyModernizationSlot:bool = "modsOnStorage.length || modsToBuy.length")
 		(var isAASFKMAPsfm:bool = "countOfInstalledModernization < _countModernizations && !isAnyEmptyModernizationSlot")
 
-		(var mouseInstruction:dict = "	isShipInBalancer				? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
-																			text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER'} :
-										isShipReadyForBattle			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																			text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_MODERNIZATION'} :
-										isNeedRepair					? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																			text: 'IDS_SERVICE_SHIP_TO_OPERATE_MODERNIZATION'} :
-										isAASFKMAPsfm					? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																			text: 'IDS_INSTALL_ALL_RECOMMENDED_BUT_NOT_ALL_MODERNIZATIONS_TOOLTIP'} :
-										isAnyEmptyModernizationSlot		? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																			text: 'IDS_INSTALL_ALL_RECOMMENDED_MODERNIZATIONS_TOOLTIP'}
-																		: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																			text: 'IDS_INSTALL_ALL_RECOMMENDED_MODERNIZATIONS_NO_EMPTY_SLOT_TOOLTIP'}")
+		(var mouseInstruction:dict = "	isShipInBalancer && !_isInCompare		? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
+																					text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER'} :
+										isShipReadyForBattle && !_isInCompare	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																					text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_MODERNIZATION'} :
+										isNeedRepair && !_isInCompare			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																					text: 'IDS_SERVICE_SHIP_TO_OPERATE_MODERNIZATION'} :
+										isAASFKMAPsfm							? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																					text: 'IDS_INSTALL_ALL_RECOMMENDED_BUT_NOT_ALL_MODERNIZATIONS_TOOLTIP'} :
+										isAnyEmptyModernizationSlot				? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																					text: 'IDS_INSTALL_ALL_RECOMMENDED_MODERNIZATIONS_TOOLTIP'}
+																				: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																					text: 'IDS_INSTALL_ALL_RECOMMENDED_MODERNIZATIONS_NO_EMPTY_SLOT_TOOLTIP'}")
 
-		(var isUnclickable:bool = "isShipReadyForBattle || isShipInBalancer || isNeedRepair || !isAnyEmptyModernizationSlot")
+		(var isUnclickable:bool = "!isAnyEmptyModernizationSlot || (!_isInCompare && (isShipReadyForBattle || isShipInBalancer || isNeedRepair))")
 	)
 
 	(controller $Tooltip
@@ -142,21 +142,22 @@
 		_size =		"SIZE.SMALL"
 		_type =		"SC.Ui_styles.BUTTON_TYPE.SECONDARY"
 		_methods = "[	{	type: isUnclickable ? '' : 'inputMapping.onRequest',
-							name: 'installRecommendedModernizationsModal',
+							name: _isInCompare	? 'installRecommendedModernizationsForCompare'
+												: 'installRecommendedModernizationsModal',
 							args: { shipId: viewedShipId }}]"
 	)
 )
 
-(def element ModernizationItem (_equipmentSlotEntity:dhEntity)
+(def element ModernizationItem (_equipmentSlotEntity:dhEntity, _isInCompare:bool = false)
 	(scope
+		(event evHideInfotip)
+
 		(var equipmentSlot:dhComponent = "_equipmentSlotEntity.equipmentSlot")
 		(var subCollectionKey:number = "equipmentSlot.subCollectionKey")
 		(var installedEntityId:number = "equipmentSlot.installedEntityId" (event "equipmentSlot.evInstalledEntityIdChanged"))
 
 		(var modernizationEntity:dhEntity = "getEntity(installedEntityId)")
 		(var modernization:dhComponent = "modernizationEntity.modernization")
-
-		(var installedOnShips:array = "modernization.installedOnShips")
 
 		(var modId:number =	"modernization.modId")
 		(var name:str =		"modernization.name")
@@ -174,7 +175,7 @@
 
 		(var isNeedRepair:bool = "ownShipInfo.isNeedRepair" (event "ownShipInfo.evUpdateDockState"))
 
-		(var isClickableSlot:bool = "!isShipInBalancer && !isShipReadyForBattle && !isNeedRepair")
+		(var isClickableSlot:bool = "_isInCompare || (!isShipInBalancer && !isShipReadyForBattle && !isNeedRepair)")
 		(var hasInstalledItem:bool = "modernizationEntity != null") 
 		(macro MOUSE_HANDLER_SCOPE)
 
@@ -185,7 +186,7 @@
 		
 
 		(var isInfotipModernizationVisible:bool = false)
-		(var isContextMenuAvailable:bool =	"isClickableSlot && hasInstalledItem && ownShipInfo != null")
+		(var isContextMenuAvailable:bool =	"isClickableSlot && hasInstalledItem && ownShipInfo != null && !_isInCompare")
 
 		(var selectionState:number = "isClickableSlot		?	isInfotipModernizationVisible			? SC.Ui_styles.BUTTON_STATE.SELECTED :
 																mouseDown								? SC.Ui_styles.BUTTON_STATE.DOWN :
@@ -203,12 +204,22 @@
 
 		(struct finalTipId =		SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[SC.Context_guiding_tip.TIP_TYPE.MODERNIZATION_SELECT_WITH_INSTALLED_SHIPS]"))
 
-		(var isGuidingTipVisible:bool = "checkedTipId.value && $index == activeTip.targetId && !isInfotipModernizationVisible")
+		(var isGuidingTipVisible:bool = "checkedTipId.value && $index == activeTip.targetId && !isInfotipModernizationVisible && !_isInCompare")
 	)
 
 	(bind name "'ButtonModernizationSlot_' + $index")
 
 	(bindcall externalCall "checkedTipId.value && isInfotipModernizationVisible ? 'inputMapping.onAction' : ''" "['setNextTip', {}]" init=false on='leftClick')
+	(bindcall externalCall
+		"_isInCompare && hasInstalledItem ? 'inputMapping.onRequest' : ''"
+		"['uninstallModernizationsForCompare', {	_itemToUnmount:	modId,
+													_shipId:		viewedShipId,
+													_mountFlag:		0,
+													_unmountFlag:	SC.Common.LOBBY_CONSTANTS.MODERNIZATION_UNSET,
+													_slotId:		subCollectionKey }]"
+		watch=false
+		on='rightClick'
+	)
 	(macro MOUSE_EVENTS_DISPATCHER)
 	(macro SOUND_HANDLER "isClickableSlot ? 'button_modernization' : ''")
 
@@ -219,8 +230,9 @@
 		(bind enabled "!hasInstalledItem")
 		(args
 			_slotId = "subCollectionKey"
+			_isInCompare = "_isInCompare"
 		)
-		(macro DEFAULT_TOOLTIP_BEHAVIOUR "0")
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		(position = "border")
 		(bind align "tooltipPosition.align")
 	)
@@ -231,15 +243,16 @@
 		(args
 			_modernizationEntityId = "modernizationEntity.id"
 			_isSlotTooltip = true
+			_isInCompare = "_isInCompare"
 		)
-		(macro DEFAULT_TOOLTIP_BEHAVIOUR "0")
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		(position = "border")
 		(bind align "tooltipPosition.align")
 	)
 
 	(controller $Tooltip
-		(renderer = 'SelectUnmountTypeInfotip')
 		(bind enabled "isContextMenuAvailable")
+		(renderer = 'SelectUnmountTypeInfotip')
 		(args
 			_sellCoef =				"sellCoef.info"
 			_numInStorage =			1
@@ -250,6 +263,7 @@
 			_rarity =				"rarity"
 			_unmountPriceInfo =		"unmountPrice.info"
 			_purchasePriceInfo =	"buyPrice.info"
+			_isInCompare =			"_isInCompare"
 		)
 		(macro DEFAULT_MENU_BEHAVIOUR "1")
 	)
@@ -262,9 +276,11 @@
 		(args
 			_slotId = "subCollectionKey"
 			_installedModId = "installedEntityId"
+			_isInCompare = "_isInCompare"
 		)
 
 		(macro VERTICAL_INFOTIP_BEHAVIOUR "1")
+		(macro TOOLTIP_HIDE_ON_EVENT "evHideInfotip")
 		(align = "center|top")
 
 		(bind isInfotipModernizationVisible "true" init=false on='evStartShow')
@@ -275,7 +291,7 @@
 		(style
 			(width = 64px)
 			(height = 64px)
-			(bind backgroundImage "!hasInstalledItem ? 'url:../service_kit/frames/64px_add_item.png' : ''")
+			(bind backgroundImage "!hasInstalledItem ? 'swf:../service_kit/frames/frames.swf:icon_add_64' : ''")
 			(backgroundSize = "cover")
 			(padding = "XXS")
 		)
@@ -368,7 +384,7 @@
 	)
 )
 
-(def element ModernizationTooltip (_modernizationEntityId:number=0, _noMouseInstruction:bool=false, _isSlotTooltip:bool=false)
+(def element ModernizationTooltip (_modernizationEntityId:number = 0, _noMouseInstruction:bool = false, _isSlotTooltip:bool = false, _isInCompare:bool = false)
 	(scope
 		(macro PULL_SHIP_ID)
 
@@ -404,37 +420,44 @@
 		(var descriptionText:str = "tr('IDS_DESC_' + toUpper(name))")
 		(var descriptionVisible:bool = "descriptionText != ' '")
 
-		(var isInstalledOnOtherShipsVisible:bool = "installedOnShips.length > 0 && !isInstalled && numInStorage == 0")
-		(var isInStorageVisible:bool = "(numInStorage > 0) && !isInstalled")
-		(var isPriceVisible:bool = "(numInStorage == 0) && !isInstalled && rarity == SC.Common.UNIFIED_ITEM_RARITY.COMMON")
-		(var isArmoryItemStatus:bool = "(numInStorage == 0) && !isInstalled && rarity != SC.Common.UNIFIED_ITEM_RARITY.COMMON")
+		(var isInstalledOnOtherShipsVisible:bool = "installedOnShips.length > 0 && !isInstalled && numInStorage == 0 && !_isInCompare")
+		(var isInStorageVisible:bool = "(numInStorage > 0) && !isInstalled && !_isInCompare")
+		(var isPriceVisible:bool = "(numInStorage == 0) && !isInstalled && rarity == SC.Common.UNIFIED_ITEM_RARITY.COMMON && !_isInCompare")
+		(var isArmoryItemStatus:bool = "(numInStorage == 0) && !isInstalled && rarity != SC.Common.UNIFIED_ITEM_RARITY.COMMON && !_isInCompare")
 		(var iconPath:str = "name ? 'url:../modernization_icons/icon_modernization_' + name + '.png' : ''")
+		(var hasMouseInstruction:bool = "(isOwned || _isInCompare) && !_noMouseInstruction")
 
-		(var mouseInstruction:dict = "isOwned && !_noMouseInstruction	?	isShipInBalancer		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.WARNING,
-																										text:			'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
-																			isShipReadyForBattle	? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																										text:			'IDS_SET_UNREADY_DIVISION_FIRST_TO_BUY_MODERNIZATION' } :
-																			isNeedRepair			? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																										text:			'IDS_SERVICE_SHIP_TO_OPERATE_MODERNIZATION'} :
-																			_isSlotTooltip			? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																										text:			'IDS_OPEN_MODERNIZATIONS_LIST_MOUSE_INSTRUCTION' } :
-																			isInstalled				? { unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
-																										text:			'IDS_SELL_OR_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
-																			isArmoryItemStatus		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																										text:			'IDS_INSTRUCTION_MODERNIZATION_PURCHASE_ARMORY' } :
-																			numInStorage == 0		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																										text:			'IDS_INSTRUCTION_MODERNIZATION_PURCHASE_AND_INSTALL' } :
-																			numInStorage > 0		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																										text:			'IDS_INSTRUCTION_MODERNIZATION_INSTALL' }
-																									: null
-																		: null")
-		
+		(var mouseInstruction:dict = "hasMouseInstruction	?	isShipInBalancer && !_isInCompare		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.WARNING,
+																											text:			'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
+																isShipReadyForBattle && !_isInCompare	? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																											text:			'IDS_SET_UNREADY_DIVISION_FIRST_TO_BUY_MODERNIZATION' } :
+																isNeedRepair && !_isInCompare			? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																											text:			'IDS_SERVICE_SHIP_TO_OPERATE_MODERNIZATION'} :
+																_isSlotTooltip							? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																											text:			'IDS_OPEN_MODERNIZATIONS_LIST_MOUSE_INSTRUCTION' } :
+																_isInCompare && isInstalled				? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
+																											text:			'IDS_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
+																_isInCompare							? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																											text:			'IDS_INSTRUCTION_MODERNIZATION_INSTALL' } :
+																isInstalled								? { unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
+																											text:			'IDS_SELL_OR_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
+																isArmoryItemStatus						? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																											text:			'IDS_INSTRUCTION_MODERNIZATION_PURCHASE_ARMORY' } :
+																numInStorage == 0						? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																											text:			'IDS_INSTRUCTION_MODERNIZATION_PURCHASE_AND_INSTALL' } :
+																numInStorage > 0						? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																											text:			'IDS_INSTRUCTION_MODERNIZATION_INSTALL' }
+																										: null
+															: null")
+
 		(var isLockAction:bool = "isShipInBalancer || isShipReadyForBattle || isNeedRepair")
-		(var cnxtMenuMouseInstruction:dict = "	!mouseInstruction								? null :
-												!isLockAction && _isSlotTooltip && isInstalled	? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
-																									text:			'IDS_SELL_OR_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
-												isInstalledOnOtherShipsVisible					? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
-																									text:			'IDS_UNMOUNT_AND_INSTALL_MODERNIZATION_MOUSE_INSTRUCTION' }
+		(var cnxtMenuMouseInstruction:dict = "	!mouseInstruction									? null :
+												 _isInCompare && _isSlotTooltip && isInstalled		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
+																										text:			'IDS_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
+												!isLockAction && _isSlotTooltip && isInstalled		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
+																										text:			'IDS_SELL_OR_UNMOUNT_MODERNIZATION_MOUSE_INSTRUCTION' } :
+												isInstalledOnOtherShipsVisible						? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_RIGHT,
+																										text:			'IDS_UNMOUNT_AND_INSTALL_MODERNIZATION_MOUSE_INSTRUCTION' }
 																									: null")
 	)
 
@@ -538,7 +561,7 @@
 			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "isRecommended"))
 		)
-		
+
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemStatusLine'
@@ -607,7 +630,7 @@
 	)
 )
 
-(def element ModernizationSlotInfotip (_slotId:number, _installedModId:number)
+(def element ModernizationSlotInfotip (_slotId:number, _installedModId:number, _isInCompare:bool = false)
 	(scope
 		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
 
@@ -615,7 +638,7 @@
 		(var modernizationAvailableOnStorageOrCommonCollection:dhCollection =	"getCollectionByPath(CC.modernization, 'bySlotIdAndAvailability.' + _slotId + '_' + SC.Common.METASHOP_ITEM_AVAILABILITY.AVAILABLE_ON_STORAGE_OR_COMMON)")
 	)
 	(style (width = 360px))
-	
+
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP _isInfotip="true")
 
 	(element INFOTIP_SYSTEM_DEFAULT_CONTAINER
@@ -650,6 +673,7 @@
 						(args
 							_modernizationEntity = "modernizationAvailableOnStorageOrCommonCollection.getEntityAtIndex($index)"
 							_installedModId = "_installedModId"
+							_isInCompare = "_isInCompare"
 						)
 					)
 				)
@@ -695,6 +719,7 @@
 							(args
 								_modernizationEntity = "modernizationMetashopPurchasableCollection.getEntityAtIndex($index)"
 								_installedModId = "_installedModId"
+								_isInCompare = "_isInCompare"
 							)
 						)
 					)
@@ -704,7 +729,7 @@
 	)
 )
 
-(def element ModernizationEmptySlotTooltip (_slotId:number)
+(def element ModernizationEmptySlotTooltip (_slotId:number, _isInCompare:bool = false)
 	(scope
 		(macro PULL_SHIP_ID)
 
@@ -715,7 +740,7 @@
 
 		(var ownShipEntity:dhEntity =		"getPrimaryEntity(CC.ownShip, viewedShipId)")
 		(var ownShipComponent:dhComponent =	"ownShipEntity.ownShip")
-		(var isOwned:bool = "ownShipEntity != null")
+		(var isOwned:bool = "ownShipEntity != null && !_isInCompare")
 
 		(var isShipInBalancer:bool = 		"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.BALANCER" 			(event "ownShipComponent.evUpdateLock"))
 		(var isShipReadyForBattle:bool =	"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY" 	(event "ownShipComponent.evUpdateLock"))
@@ -749,6 +774,7 @@
 				(bind count "modernizationAvailableOnStorageOrCommonCollection.length")
 				(args
 					_modernizationEntity = "modernizationAvailableOnStorageOrCommonCollection.getEntityAtIndex($index)"
+					_isInCompare = "_isInCompare"
 				)
 			)
 		)
@@ -762,7 +788,7 @@
 
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemHeaderSubheaderText' 
+			(controller $Instance renderer='TooltipSystemHeaderSubheaderText'
 				(bind enabled "isExistmodernizationMetashop")
 				(args
 					_headerText = 'IDS_BUY_IN_ARMORY'
@@ -772,7 +798,7 @@
 
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemHorizontalDivider' 
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
 				(bind enabled "isExistmodernizationMetashop")
 			)
 		)
@@ -790,6 +816,7 @@
 				(bind count "modernizationMetashopPurchasableCollection.length")
 				(args
 					_modernizationEntity = "modernizationMetashopPurchasableCollection.getEntityAtIndex($index)"
+					_isInCompare = "_isInCompare"
 				)
 			)
 		)
@@ -803,8 +830,9 @@
 	)
 )
 
-(def element ModernizationSlotInfotipItem (_modernizationEntity:dhEntity, _installedModId:number)
+(def element ModernizationSlotInfotipItem (_modernizationEntity:dhEntity, _installedModId:number, _isInCompare:bool = false)
 	(scope
+		(event evHideInfotip)
 		(macro PULL_SHIP_ID)
 		(var ownShipEntity:dhEntity = "getPrimaryEntity(CC.ownShip, viewedShipId)")
 		(var ownShipInfo:dhComponent = "ownShipEntity.ownShip")
@@ -812,8 +840,9 @@
 
 		(var isShipInBalancer:bool =		"ownShipInfo.lock == SC.Common.OWN_SHIP_LOCK.BALANCER" 			(event "ownShipInfo.evUpdateLock"))
 		(var isShipReadyForBattle:bool = 	"ownShipInfo.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY"	(event "ownShipInfo.evUpdateLock"))
-		
-		(var isShipLocked:bool = "isShipInBalancer || isShipReadyForBattle")
+
+		(var isShipLocked:bool = "!_isInCompare && (isShipInBalancer || isShipReadyForBattle)")
+		(var isShipAvailable:bool = "!isShipLocked && (isOwned || _isInCompare)")
 
 		(var modernization:dhComponent = "_modernizationEntity.modernization")
 		(var installedOnShips:array = "modernization.installedOnShips")
@@ -827,34 +856,56 @@
 
 		(var numInStorage:number = "modernization.numInStorage ?: 0" (event "modernization.evNumInStorageChanged"))
 		(var rarity:number = "modernization.rarity")
+		(var hasAnyTag:bool = "!isInstalled && numInStorage == 0 && !_isInCompare")
 
-		(var isInstalledOnOtherShipsVisible:bool = "installedOnShips.length > 0 && !isInstalled && numInStorage == 0")
-		(var isInStorageVisible:bool = "numInStorage > 0 && !isInstalled")
+		(var isInstalledOnOtherShipsVisible:bool = "installedOnShips.length > 0 && hasAnyTag")
+		(var isInStorageVisible:bool = "numInStorage > 0 && !isInstalled && !_isInCompare")
+
+		(var isContextMenuAvailable:bool =	"isShipAvailable && !isInstalledOnOtherShipsVisible && !_isInCompare")
 
 		(struct unmountPrice =	PULL_PRICE(_entityId = "'MODS_COST_Demontage'"	_actionId = "SC.Common.PRICE_ACTION.BUY"))
 		(struct buyPrice =		PULL_PRICE(_entityId = "toString(modId)"		_actionId = "SC.Common.PRICE_ACTION.BUY"))
 		(struct sellCoef =		PULL_PRICE(_entityId = "'SELL_COEF'"			_actionId = "SC.Common.PRICE_ACTION.INFO"))
 
 		(var isCommonModernization:bool = "rarity == SC.Common.UNIFIED_ITEM_RARITY.COMMON")
-		(var isShipAvailable:bool = "!isShipLocked && isOwned")
-		(var isBuyMetashopItemAvailable:bool = "!isCommonModernization && !numInStorage && !isInstalled")
+		(var isBuyMetashopItemAvailable:bool = "hasAnyTag && !isCommonModernization")
 
 		(macro MOUSE_HANDLER_SCOPE)
 
-		(var infotipItemBGState:number = "	!isOwned		? SC.Ui_styles.BUTTON_STATE.DISABLED :
-											mouseDown		? SC.Ui_styles.BUTTON_STATE.DOWN :
-											rollOver		? SC.Ui_styles.BUTTON_STATE.OVER :
-											isInstalled		? SC.Ui_styles.BUTTON_STATE.SELECTED
-															: SC.Ui_styles.BUTTON_STATE.UP")
+		(var infotipItemBGState:number = "	!isOwned && !_isInCompare	? SC.Ui_styles.BUTTON_STATE.DISABLED :
+											mouseDown					? SC.Ui_styles.BUTTON_STATE.DOWN :
+											rollOver					? SC.Ui_styles.BUTTON_STATE.OVER :
+											isInstalled					? SC.Ui_styles.BUTTON_STATE.SELECTED
+																		: SC.Ui_styles.BUTTON_STATE.UP")
 
 		(struct activeTip =			PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =		SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[SC.Context_guiding_tip.TIP_TYPE.MODERNIZATION_SELECT_WITH_INSTALLED_SHIPS]"))
 
-		(var isGuidingTipVisible:bool = "checkedTipId.value && modernization.modId == activeTip.targetId")
-	)
+		(var isGuidingTipVisible:bool = "checkedTipId.value && modernization.modId == activeTip.targetId && !_isInCompare")
 
+		(var setModernizationsRequestName:str =			"_isInCompare ? 'setModernizationsForCompare' : 'showModernizationsPurchaseAndInstallWindow'")
+		(var uninstallModernizationsRequestName:str =	"_isInCompare ? 'uninstallModernizationsForCompare' : 'showModernizationsManagementWindow'")
+	)
+	(dispatch evHideInfotip delay=0.1 dir="EventDirection.UP" args="{}" on='leftClick' (bind enabled "!isInstalled"))
 	
-	(bindcall externalCall 'inputMapping.onRequest' "['showModernizationsManagementWindow', {_itemToMount: modId, _shipId: viewedShipId, _mountFlag: 0, _unmountFlag: 0, _slotId: slotId, _fromAnotherShip: true, _installedModId: _installedModId}]" watch=false on='rightClick' (bind enabled "isInstalledOnOtherShipsVisible"))
+	(bindcall externalCall
+		'inputMapping.onRequest'
+		"['showModernizationsManagementWindow',
+		{_itemToMount: modId, _shipId: viewedShipId, _mountFlag: 0, _unmountFlag: 0, _slotId: slotId, _fromAnotherShip: true, _installedModId: _installedModId}]"
+		watch=false
+		on='rightClick'
+		(bind enabled "isInstalledOnOtherShipsVisible")
+	)
+	(bindcall externalCall
+		"_isInCompare && isInstalled ? 'inputMapping.onRequest' : ''"
+		"['uninstallModernizationsForCompare', {	_itemToUnmount:	modId,
+													_shipId:		viewedShipId,
+													_mountFlag:		0,
+													_unmountFlag:	SC.Common.LOBBY_CONSTANTS.MODERNIZATION_UNSET,
+													_slotId:		slotId }]"
+		watch=false
+		on='rightClick'
+	)
 
 	(style (width = 100%))
 	(bind name "name")
@@ -870,12 +921,13 @@
 			(renderer = 'ModernizationTooltip')
 			(args
 				_modernizationEntityId =  "_modernizationEntity.id"
+				_isInCompare = "_isInCompare"
 			)
-			(macro DEFAULT_TOOLTIP_BEHAVIOUR "0")
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		)
 
 		(controller $Tooltip
-			(bind enabled "!isShipLocked && ownShipInfo != null && !isInstalledOnOtherShipsVisible")
+			(bind enabled "isContextMenuAvailable")
 			(renderer = 'SelectUnmountTypeInfotip')
 			(args
 				_sellCoef =  "sellCoef.info"
@@ -887,6 +939,7 @@
 				_rarity =  "rarity"
 				_unmountPriceInfo =  "unmountPrice.info"
 				_purchasePriceInfo =  "buyPrice.info"
+				_isInCompare = "_isInCompare"
 			)
 			(macro DEFAULT_MENU_BEHAVIOUR "1")
 		)
@@ -906,13 +959,13 @@
 							},
 							{
 								type:	!isBuyMetashopItemAvailable && !isInstalled ? 'inputMapping.onRequest' : '',
-								name:	'showModernizationsPurchaseAndInstallWindow',
+								name:	setModernizationsRequestName,
 								args:	{ modId:modId, slotId:slotId }
 							},
 							{
 								type:	isInstalled && isShipAvailable ? 'inputMapping.onRequest' : '',
-								name:	'showModernizationsManagementWindow',
-								args:	{ _itemToUnmount: modId, _shipId: viewedShipId, _slotId: slotId }
+								name:	uninstallModernizationsRequestName,
+								args:	{ _itemToUnmount: modId, _shipId: viewedShipId, _slotId: slotId, _unmountFlag: SC.Common.LOBBY_CONSTANTS.MODERNIZATION_UNSET }
 							}]"
 		)
 
@@ -983,7 +1036,7 @@
 				)
 
 				(block
-					(bind visible "numInStorage == 0 && !isCommonModernization && !isInstalled")
+					(bind visible "isBuyMetashopItemAvailable")
 					(style
 						(width = 19px)
 						(height = 19px)
@@ -993,7 +1046,7 @@
 
 				(block
 					(controller $Instance renderer='PriceTag'
-						(bind enabled "!isInstalled && numInStorage == 0 && isCommonModernization")
+						(bind enabled "hasAnyTag && isCommonModernization")
 						(args
 							_priceInfo =		"buyPrice.info"
 							_showDiscountTag =	true
@@ -1049,10 +1102,15 @@
 									_shipId:number,
 									_rarity:number,
 									_unmountPriceInfo:dict,
-									_purchasePriceInfo:dict)
+									_purchasePriceInfo:dict,
+									_isInCompare:bool = false)
 	(scope
 		(macro MOUSE_HANDLER_SCOPE)
 		(var isArmoryItemStatus:bool = "_rarity != SC.Common.UNIFIED_ITEM_RARITY.COMMON && !_numInStorage")
+
+		(var showModernizationsRequestName:str =					"_isInCompare ? 'uninstallModernizationsForCompare' : 'showModernizationsManagementWindow'")
+		(var showModernizationsPurchaseAndInstallRequestName:str =	"_isInCompare ? 'setModernizationsForCompare' : 'showModernizationsPurchaseAndInstallWindow'")
+
 	)
 	(macro MOUSE_EVENTS_DISPATCHER)
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND _isInfotip="true")
@@ -1072,7 +1130,7 @@
 					_name = 'RemoveInSelectUnmountTypeInfotip'
 					_methods = "[{
 									type:	'inputMapping.onRequest',
-									name:	'showModernizationsManagementWindow',
+									name:	showModernizationsRequestName,
 									args:	{	_itemToUnmount:	_modId,
 												_shipId:		_shipId,
 												_mountFlag:		0,
@@ -1102,7 +1160,7 @@
 					_title = 'IDS_SELL'
 					_name = 'DestroyInSelectUnmountTypeInfotip'
 					_methods = "[{
-									type:	'inputMapping.onRequest',
+									type:	_isInCompare ? '' : 'inputMapping.onRequest',
 									name:	'showModernizationsManagementWindow',
 									args:	{	_itemToUnmount:	_modId,
 												_shipId:		_shipId,
@@ -1136,7 +1194,7 @@
 				_name = 'InstallInSelectUnmountTypeInfotip'
 				_methods = "[{
 								type:	'inputMapping.onRequest',
-								name:	'showModernizationsPurchaseAndInstallWindow',
+								name:	showModernizationsPurchaseAndInstallRequestName,
 								args:	{	slotId: _slotId,
 											modId: _modId }
 							}]"

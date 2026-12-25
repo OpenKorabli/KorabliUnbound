@@ -1,5 +1,11 @@
 (def constant EXTERIOR_CONTENT_WIDTH 480px)
-(def constant EXTERIOR_SMALL_CONTAINER_HEIGHT 29px)
+(def constant ENSIGN_BOTTOM_CONTAINER_HEIGHT 29px)
+(def constant CAMOUFLAGE_BOTTOM_CONTAINER_HEIGHT 45px)
+
+(def constant CAMOUFLAGE_TAB_INDEX {
+	PERMOFLAGE:		0,
+	CAMOUFLAGE:		1
+})
 
 (def animation KeyframeExteriorAnimShipChanged ()
 	keyframes = "[
@@ -9,35 +15,9 @@
 				]"
 )
 
-(def css $ExteriorListHolder()
-	(paddingLeft = "MS")
-	(paddingRight = "MS")
-)
-
-(def css $ExteriorItemsGroup()
-	(width = 100%)
-	(paddingTop = "-SXS")
-	(paddingBottom = "M")
-	(paddingLeft = "-SXS")
-	(paddingRight = "-SXS")
-)
-
-(def css $ExteriorCategoryLabelMargin()
-	(marginBottom = "M")
-)
-
-(def css $ExteriorItemPadding()
-	(padding = "SXS")
-)
-
 (def css $ExteriorItemSize()
 	(width = 60px)
 	(height = 60px)
-)
-
-(def css $ExteriorItemSizeWithBorder()
-	(width = 64px)
-	(height = 64px)
 )
 
 (def element CamouflageMainInset ()
@@ -47,12 +27,16 @@
 		(macro CAROUSEL_HEIGHT_SCOPE)
 		(macro PULL_SHIP_ID)
 
+		(struct exteriorsRoute = PULL_FULL_ROUTE(_id = "SC.Ui_windows.ROUTE.CAMOUFLAGE"))
+		(var activeSubRoute:str = "exteriorsRoute.activeChild")
+		(var isValidSubRoute:bool = "isIn(activeSubRoute, [ SC.Ui_windows.ROUTE.CAMOUFLAGE_PERMANENT, SC.Ui_windows.ROUTE.CAMOUFLAGE_EXPENDABLE ])")
+
 		(var shipEntity:dhEntity = "getPrimaryEntity(CC.ownShip, playerShipId)")
 		(var ownShipComponent:dhComponent = "shipEntity.ownShip")
 		(var shipComponent:dhComponent = "shipEntity.ship")
 
 		(var canEquipCamouflage:bool =			"shipEntity.ownShip.canEquipCamouflage"	(event "shipEntity.ownShip.evUpdateConfig"))
-		(var shipTagsMask:number =				"shipComponent.tagsMask")
+		(var shipTagsMask:number =				"shipComponent.tagsMask ?: 0")
 		(var hideExteriorsByShipTagMask:bool =	"toBool(shipTagsMask & (1 << SC.Ships.SHIP_TAG.HIDE_EXTERIORS))")
 
 		(macro USER_PREF_DATA)
@@ -70,7 +54,7 @@
 		(var playerShips:dhCollection = "getCollection(CC.ownShip)")
 		(var playerShipsCollectionLength:number = "playerShips.length")
 		(var isAvailableHideExteriors:bool =	"(hideExteriorsByShipTagMask && playerShipsCollectionLength > 0 && playerShipId > 0)
-												 || hideExteriorsByScenario || !canEquipCamouflage")
+												 || hideExteriorsByScenario || !canEquipCamouflage || !isValidSubRoute")
 
 		(var statusDockTab:str = "	playerShipsCollectionLength == 0	? 'IDS_NO_SHIPS' :
 									hideExteriorsByScenario				? 'IDS_EXTERIOR_UNAVAILABLE_BY_SCENARIO' :
@@ -83,13 +67,11 @@
 		(struct activeTip =			PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =		SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[	SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_2,
 																												SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_2_REPEAT,
-																												SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_3,
 																												SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_FINAL_REPEAT,
 																												SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_CANT_INSTALL_CAMO]"))
 
 		(var hasNextButton:bool =			"isIn(checkedTipId.value, [	SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_2,
-																		SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_2_REPEAT,
-																		SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_3 ])")
+																		SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_2_REPEAT ])")
 		(var isDockStatusLockedTip:bool =	"isIn(checkedTipId.value, [	SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_CANT_INSTALL_CAMO])")
 
 
@@ -205,6 +187,14 @@
 					)
 				)
 
+				(block
+					(style (width = 100%))
+
+					(element CamouflagesTabButtons
+						_activeRoute = "activeSubRoute"
+					)
+				)
+
 				(scrollArea
 					(style
 						(width = 100%)
@@ -223,9 +213,8 @@
 					(content
 						(style
 							(width = 100%)
-							(paddingBottom = "MS")
-							(paddingLeft = "MS")
-							(paddingRight = "MS")
+							(padding = "MS")
+							(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.INNER_PANEL")
 						)
 
 						(controller $Animation
@@ -236,13 +225,19 @@
 							)
 						)
 
-						(element CamouflagesPage)
+						(element CamouflagesPage
+							_activeRoute = "activeSubRoute"
+						)
 					)
+
 					(bindcall scrollToBegin animated=false on='addedToStage' (bind trigger "playerShipId"))
 				)
 
-				(element CamouflageAutopurchaseBlock
-					_isActionsAvailable = "!isShipLock"
+				(element HorizontalDividerTwoPx)
+
+				(element CamouflageManagementBlock
+					_isActionsAvailable =	"!isShipLock"
+					_activeRoute =			"activeSubRoute"
 				)
 			)
 
@@ -264,9 +259,222 @@
 	)
 )
 
-(def element CamouflagesPage ()
+(def element CamouflagesTabButtons ()
 	(scope
-		(var permoflageCollection:dhCollection = "getCollectionByPath(CC.ownCamouflage, 'permanent.sorted')")
+		(struct activeTip =			PULL_ACTIVE_GUIDING_TIP())
+		(struct checkedTipId =		SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[ SC.Context_guiding_tip.TIP_TYPE.EXTERIOR_DESC_3 ]"))
+
+		(struct routePermanentData =	ROUTE_MENU_DATA(_route = "SC.Ui_windows.ROUTE.CAMOUFLAGE_PERMANENT"))
+		(struct routeExpendableData =	ROUTE_MENU_DATA(_route = "SC.Ui_windows.ROUTE.CAMOUFLAGE_EXPENDABLE"))
+
+		(struct permanentMarkerData =	PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.PERMANENT_CAMO"))
+		(struct expendableMarkerData =	PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.EXPENDABLE_CAMO"))
+
+		(var isExpendableMarkerInAttention:bool =	"expendableMarkerData.markerType == SC.Ui_common.CONTENT_MARKER_TYPE.ATTENTION")
+		(var permoflageCollection:dhCollection =	"getCollectionByPath(CC.ownCamouflage, 'permanent')")
+		(var isNoPermoflages:bool =					"permoflageCollection.length == 0")
+
+
+		(var installedCamouflageEntity:dhEntity =		"getSingleEntity(CC.installedCamouflage)")
+		(var installedCamoCountComponent:dhComponent =	"installedCamouflageEntity.countComponent")
+		(var installedCamoExteriorConfig:dhComponent =	"installedCamouflageEntity.exteriorConfig")
+
+		(var installedExteriorsInStorageAmount:number =	"installedCamoCountComponent.value ?: 0"		(event "installedCamoCountComponent.evChanged"))
+
+		(var camouflageAlchemy:dhComponent = 	"getSingleComponent(CC.camouflageAlchemy)")
+		(var alchemyTargetId:number =			"installedCamouflageEntity != null ? camouflageAlchemy.targetIdBySourceId[installedCamoExteriorConfig.id] : 0")
+		(var alchemyTargetEntity:dhEntity =		"alchemyTargetId ? getPrimaryEntity(CC.exteriorConfig, alchemyTargetId) : null")
+		(var alchemyTarget:dhComponent =		"alchemyTargetEntity.ownCamouflage")
+		(var isPermoVersionLinkedToShip:bool =	"alchemyTarget.isLinkedToShip"	(event "alchemyTarget.evUpdated"))
+
+		(var attentionReasons:array = "	!isExpendableMarkerInAttention											? [] :
+										installedCamouflageEntity && installedExteriorsInStorageAmount == 0		? isPermoVersionLinkedToShip	? ['IDS_SAME_PERMANENT_INSTALLED_TAB_STATUS_TOOLTIP', 'IDS_CAMO_PREINSTALLED_TAB_STATUS_TOOLTIP']
+																																				: ['IDS_CAMO_PREINSTALLED_TAB_STATUS_TOOLTIP']
+																												: ['IDS_SAME_PERMANENT_INSTALLED_TAB_STATUS_TOOLTIP']")
+	)
+
+	(style
+		(flow = "horizontal")
+		(width = 100%)
+	)
+
+	(element CamouflageInsetTabButton
+		_label =				'IDS_CAMOUFLAGE_LIST_PERMANENT'
+		_name =					'tab_permoflage'
+		_isEnabled =			"!isNoPermoflages"
+		_isSelected =			"routePermanentData.isActive"
+		_markerType =			"permanentMarkerData.markerType"
+		_markerNewCounter =		"permanentMarkerData.markerCounter"
+		_width =				50%
+		_methods =				"[{ type: 'inputMapping.onAction', name: 'navigateTo', args: { route: SC.Ui_windows.ROUTE.CAMOUFLAGE_PERMANENT } }]"
+	)
+
+	(block
+		(style (width = 50%))
+
+		(element CamouflageInsetTabButton
+			_label =				'IDS_CAMOUFLAGE_LIST_EXPENDABLE'
+			_name =					'tab_camouflage'
+			_isSelected =			"routeExpendableData.isActive"
+			_markerType =			"expendableMarkerData.markerType"
+			_markerNewCounter =		"expendableMarkerData.markerCounter"
+			_width =				100%
+			_methods =				"[{ type: 'inputMapping.onAction', name: 'navigateTo', args: { route: SC.Ui_windows.ROUTE.CAMOUFLAGE_EXPENDABLE } }]"
+		)
+
+		(controller $Instance renderer='GuidingTipHub'
+			(bind enabled "checkedTipId.value")
+			(args
+				_tipId =			"checkedTipId.value"
+				_tipPositioning =	"TIP_POSITION_RIGHT"
+				_offsetX =			"XS"
+				_pointerOffset =	"-128px"
+				_modalWindowName =	"SC.Ui_windows.WINDOWS.DOCK"
+				_hasAssistant =		true
+			)
+		)
+
+		(controller $Tooltip
+			(renderer = 'MultiparagraphStatusTooltip')
+			(bind enabled "isExpendableMarkerInAttention && !routeExpendableData.isActive")
+			(args
+				_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+				_items =			"attentionReasons"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(width = 100%)
+			(bottom = 0px)
+		)
+
+		(element HorizontalDividerTwoPx)
+	)
+)
+
+(def element CamouflageInsetTabButton (	_label:str = '', _name:str = '', _isEnabled:bool = true, _isSelected:bool = false, _width:number = 0px, _markerType:number = "SC.Ui_common.CONTENT_MARKER_TYPE.NONE",
+										_markerNewCounter:number = 0, _methods:array = [], _dispatchedEv:str = '', _dispatchParams:dict = {})
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var state:number = "!_isEnabled				? SC.Ui_styles.BUTTON_STATE.DISABLED :
+							 _isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+							 mouseHandler.mouseDown		? SC.Ui_styles.BUTTON_STATE.DOWN :
+							 mouseHandler.rollOver		? SC.Ui_styles.BUTTON_STATE.OVER
+														: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var selectionState:number = "_isEnabled	?	_isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+														mouseHandler.mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
+														mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+																				: SC.Ui_styles.BUTTON_STATE.UP
+													:	SC.Ui_styles.BUTTON_STATE.DISABLED")
+
+		(var textAlpha:number = "DOCK_SECONDARY_TAB_BUTTON_LABEL_ALPHA[state]")
+
+		(var newMarkerElement:str = "MARKER_ELEMENT[_markerType] ?: ''")
+		(var isNew:bool = "_isEnabled && newMarkerElement && !_isSelected")
+	)
+
+	(bind name "_name")
+
+	(style
+		(align = "center")
+		(bind width "_width ? _width : 'auto'")
+		(height = "TAB_BUTTON_DEFAULT_HEIGHT")
+		(backgroundColor = "NO_COLOR")
+	)
+
+	
+	(block
+		(class $Fullsize)
+		(style (align = "center|middle"))
+
+		(block
+			(tf
+				(class $TextDefaultBoldNM)
+				(style
+					(hitTest = false)
+					(alpha = "textAlpha")
+				)
+
+				(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+					_trigger =	"state"
+					_alpha =	"textAlpha"
+					_duration =	"0.12"
+				)
+
+				(bind text "toUpper(tr(_label))")
+			)
+
+			(block
+				(macro DEFAULT_CONTROL_MARKER_ANIMATION "isNew")
+
+				(style
+					(position = "absolute")
+					(top = "-SXS")
+					(bind right "	_markerType == SC.Ui_common.CONTENT_MARKER_TYPE.NEW			? 20px :
+									_markerType == SC.Ui_common.CONTENT_MARKER_TYPE.NEW_COUNT	? { 1280: SXS , 1920: S }
+																								: { 1280: S , 1920: XXS }")
+				)
+
+				(controller $Instance
+					(bind enabled "newMarkerElement && isNew")
+					(bind renderer "newMarkerElement")
+					(args
+						_newContentCounter = "_markerNewCounter"
+					)
+				)
+			)
+		)
+
+		(block
+			(style
+				(position = "absolute")
+				(bottom = 0px)
+				(width = 100%)
+			)
+
+			(element TabSelectionStatePanel
+				_state = "selectionState"
+			)
+		)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundColor = "NO_COLOR")
+			(bind hitTest "_isEnabled && !_isSelected")
+		)
+
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler =		"mouseHandler"
+		)
+		(macro STRUCT_SOUND_HANDLER
+			_mouseHandler =		"mouseHandler"
+			_soundSet =			"'button_tab'"
+		)
+		(macro STRUCT_CLICK_HANDLER
+			_mouseHandler =		"mouseHandler"
+			_methods =			"_methods"
+		)
+		(macro STRUCT_DISPATCH_HANDLER
+			_mouseHandler =		"mouseHandler"
+			_dispatchedEv =		"_dispatchedEv"
+			_dispatchParams =	"_dispatchParams"
+		)
+	)
+)
+
+(def element CamouflagesPage (_activeRoute:str)
+	(scope
+		(var isPermoflageTab:bool = "_activeRoute == SC.Ui_windows.ROUTE.CAMOUFLAGE_PERMANENT")
+
+		(var permoflageCollection:dhCollection = "getCollectionByPath(CC.ownCamouflage, 'permanent')")
 		(var permoflageCollectionLength:number = "permoflageCollection.length")
 
 		(var resourceComponent:dhComponent = "getSingleComponent(CC.accountResource)")
@@ -284,100 +492,98 @@
 		(macro USER_PREF_DATA)
 		(var previewExteriorId:number = "toNumber(userPrefs.previewExteriorId)")
 	)
+
 	(name = 'CamouflagesPage')
 
 	(style (width = 100%))
 
 	
 	(block
-		(bind visible "permoflageCollectionLength > 0")
-		(style
-			(width = 100%)
-			(marginBottom = "MS")
-		)
+		(bind visible "isPermoflageTab && permoflageCollectionLength > 0")
 
-		(tf
-			(class $TextDefaultBold18NM)
-			(style
-				(marginBottom = "SXS")
-				(alpha = "TA")
-			)
-			(text = 'IDS_CAMOUFLAGE_LIST_PERMANENT')
-		)
+		(style (width = 100%))
 
-		(htile
-			(style
-				(width = 100%)
-				(gap = "S")
-			)
-
-			(controller $Repeat renderer='PermoflageItem'
-				(bind count "permoflageCollectionLength")
-				(args
-					_exteriorEntity = "permoflageCollection.getEntityAtIndex($index)"
-					_isActionsAvailable = "!isShipLock"
-					_previewExteriorId = "previewExteriorId"
-				)
-			)
+		(element PermoflageList
+			_isActionsAvailable =	"!isShipLock"
+			_previewExteriorId =	"previewExteriorId"
 		)
 	)
 
 	
 	(block
+		(bind visible "!isPermoflageTab")
+
 		(style (width = 100%))
 
-		(controller $Instance renderer='CamouflageList'
-			(args
-				_isActionsAvailable = "!isShipLock"
-				_previewExteriorId = "previewExteriorId"
-			)
+		(element CamouflageList
+			_isActionsAvailable =	"!isShipLock"
+			_previewExteriorId =	"previewExteriorId"
+		)
+	)
+)
+
+(def element PermoflageList (_isActionsAvailable:bool, _previewExteriorId:number)
+	(style
+		(width = 100%)
+		(vgap = "MS")
+	)
+
+	(controller $Repeat renderer='PermoflageGroup'
+		(bind count "SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER.length")
+		(args
+			_groupName =			"SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER[$index]"
+			_isActionsAvailable =	"_isActionsAvailable"
+			_previewExteriorId =	"_previewExteriorId"
 		)
 	)
 )
 
 (def element CamouflageList (_isActionsAvailable:bool, _previewExteriorId:number)
-	(style (width = 100%))
-
-	(tf
-		(class $TextDefaultBold18NM)
-		(style
-			(marginBottom = "SXS")
-			(alpha = "TA")
-		)
-		(text = 'IDS_CAMOUFLAGE_LIST_EXPENDABLE')
+	(style
+		(width = 100%)
+		(vgap = "MS")
 	)
 
-	(block
-		(style
-			(width = 100%)
-			(vgap = "MS")
-		)
-
-		(controller $Repeat renderer='CamouflageGroup'
-			(bind count "SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER.length")
-			(args
-				_groupName = "SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER[$index]"
-				_isActionsAvailable = "_isActionsAvailable"
-				_previewExteriorId = "_previewExteriorId"
-			)
+	(controller $Repeat renderer='CamouflageGroup'
+		(bind count "SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER.length")
+		(args
+			_groupName =			"SC.Camo_classification.CAMOUFLAGE_GROUPS.SORT_ORDER[$index]"
+			_isActionsAvailable =	"_isActionsAvailable"
+			_previewExteriorId =	"_previewExteriorId"
 		)
 	)
 )
 
-(def element CamouflageGroup (_groupName:str, _isActionsAvailable:bool, _previewExteriorId:number)
+(def element PermoflageGroup (_groupName:str, _isActionsAvailable:bool, _previewExteriorId:number)
 	(scope
-		(var collectionPath:str = "'expendable.byGroup.' + _groupName + '.sorted'")
-		(var camouflagesInGroup:dhCollection = "getCollectionByPath(CC.ownCamouflage, collectionPath)")
+		(var camouflagesInGroup:dhCollection = "getCollectionByPath(CC.ownCamouflage, SC.Exteriors.CAMO_TYPE.PERMANENT + '.byGroup.' + _groupName)")
 		(var camouflagesInGroupLength:number = "camouflagesInGroup.length")
 
-		(struct camouflageGroupPrice = PULL_PRICE(_entityId = "'CAMOUFLAGE_GROUP_' + _groupName" _actionId = "SC.Common.PRICE_ACTION.BUY"))
+		(struct camouflageGroupPrice = PULL_PRICE(_entityId = "'PERMO_CATEGORY_' + $index" _actionId = "SC.Common.PRICE_ACTION.BUY"))
+
+		(var isMainGroupNameVisible:bool =	"_groupName == SC.Camo_classification.CAMOUFLAGE_GROUPS.SPECIAL || $index == 1")
+		(var mainGroupName:str =			"_groupName == SC.Camo_classification.CAMOUFLAGE_GROUPS.SPECIAL ? 'IDS_CAMOUFLAGE_GROUP_SPECIAL' : 'IDS_CAMOUFLAGE_GROUP_NON_SPECIAL'")
 	)
 
 	(bind visible "camouflagesInGroupLength > 0")
 	(style (width = 100%))
 
 	
+	(block
+		(bind visible "isMainGroupNameVisible")
+		(style (marginBottom = "M"))
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(style (alpha = "TA"))
+
+			(bind text "mainGroupName")
+		)
+	)
+
 	(hblock
+		(bind visible "_groupName != SC.Camo_classification.CAMOUFLAGE_GROUPS.SPECIAL")
+
 		(style (paddingBottom = "SXS"))
 
 		(tf
@@ -386,7 +592,8 @@
 				(alpha = "TA")
 				(marginRight = "S")
 			)
-			(bind text "tr('IDS_CAMOUFLAGE_EXPENDABLE_GROUP_' + toUpper(_groupName))")
+
+			(bind text "'IDS_CAMOUFLAGE_GROUP_' + _groupName")
 		)
 
 		(block
@@ -407,13 +614,13 @@
 			(gap = "S")
 		)
 
-		(controller $DynamicRepeat renderer='CamouflageItem'
+		(controller $DynamicRepeat renderer='PermoflageItem'
 			(bind count "camouflagesInGroupLength")
 			(args
-				_exteriorEntity = "camouflagesInGroup.getEntityAtIndex($index)"
-				_isActionsAvailable = "_isActionsAvailable"
-				_groupLength = "camouflagesInGroupLength"
-				_previewExteriorId = "_previewExteriorId"
+				_exteriorEntity =		"camouflagesInGroup.getEntityAtIndex($index)"
+				_isActionsAvailable =	"_isActionsAvailable"
+				_groupLength =			"camouflagesInGroupLength"
+				_previewExteriorId =	"_previewExteriorId"
 			)
 
 			(itemWidth = "SHIP_EXTERIOR_ITEM_SIZE")
@@ -424,39 +631,162 @@
 	)
 )
 
-(def element CamouflageAutopurchaseBlock (_isActionsAvailable:bool)
+(def element CamouflageGroup (_groupName:str, _isActionsAvailable:bool, _previewExteriorId:number)
+	(scope
+		(var camouflagesInGroup:dhCollection = "getCollectionByPath(CC.ownCamouflage, SC.Exteriors.CAMO_TYPE.EXPENDABLE + '.byGroup.' + _groupName)")
+		(var camouflagesInGroupLength:number = "camouflagesInGroup.length")
+
+		(struct camouflageGroupPrice = PULL_PRICE(_entityId = "'CAMOUFLAGE_GROUP_' + _groupName" _actionId = "SC.Common.PRICE_ACTION.BUY"))
+		
+		
+		(var isGroupPurchasable:bool = "!isIn(_groupName, SC.Camo_classification.CAMOUFLAGE_GROUPS.UNPURCHASABLE)")
+	)
+
+	(bind visible "camouflagesInGroupLength > 0")
+	(style (width = 100%))
+
+	
+	(hblock
+		(style (paddingBottom = "SXS"))
+
+		(tf
+			(class $TextDefaultNM)
+			(style
+				(alpha = "TA")
+				(marginRight = "S")
+			)
+
+			(bind text "'IDS_CAMOUFLAGE_GROUP_' + _groupName")
+		)
+
+		(block
+			(controller $Instance renderer = 'PriceTag'
+				(bind enabled "isGroupPurchasable && camouflageGroupPrice.info.finalPrice > 0")
+				(args
+					_priceInfo = "camouflageGroupPrice.info"
+					_showDiscountTag = true
+				)
+			)
+		)
+	)
+
+	
+	(htile
+		(style
+			(width = 100%)
+			(gap = "S")
+		)
+
+		(controller $DynamicRepeat renderer='CamouflageItem'
+			(bind count "camouflagesInGroupLength")
+			(args
+				_exteriorEntity =		"camouflagesInGroup.getEntityAtIndex($index)"
+				_isActionsAvailable =	"_isActionsAvailable"
+				_groupLength =			"camouflagesInGroupLength"
+				_previewExteriorId =	"_previewExteriorId"
+			)
+
+			(itemWidth = "SHIP_EXTERIOR_ITEM_SIZE")
+			(itemHeight = "SHIP_EXTERIOR_ITEM_SIZE")
+			(itemOffset = "SHIP_EXTERIOR_ITEM_SIZE * 2")
+			(sharedCache = "_groupName != 'common'")
+		)
+	)
+)
+
+(def element CamouflageManagementBlock (_activeRoute:str, _isActionsAvailable:bool)
 	(scope
 		(macro PULL_SHIP_ID)
-		(macro PULL_OWN_SHIP_SCOPE "playerShipId" "'shipEntity'" "'shipInfo'")
 
-		(var installedCamouflageWatcher:gfx = "$datahub.getFirstWatcher(CC.installedCamouflage)")
-		(var installedCamouflageEntity:gfx = "installedCamouflageWatcher.entity" (event "installedCamouflageWatcher.event"))
+		(var shipEntity:dhEntity =			"getPrimaryEntity(CC.ownShip, playerShipId)")
+		(var ownShipComponent:dhComponent =	"shipEntity.ownShip")
+		(var isOwned:bool =					"ownShipComponent != null")
 
-		(var exteriorConfig:gfx = "installedCamouflageEntity.exteriorConfig")
-		(var isAutopurchaseOnDH:bool = "shipEntity.ownShip.autopurchaseCamouflage" (event "shipEntity.ownShip.evUpdateAutorecharge"))
+		(var installedCamouflageEntity:dhEntity = "getSingleEntity(CC.installedCamouflage)")
+
+		(var exteriorConfig:dhComponent =	"installedCamouflageEntity.exteriorConfig")
+		(var isAutopurchaseOnDH:bool =		"ownShipComponent.autopurchaseCamouflage"	(event "ownShipComponent.evUpdateAutorecharge"))
+
+		(var isExpendableCamoRoute:bool = "_activeRoute == SC.Ui_windows.ROUTE.CAMOUFLAGE_EXPENDABLE")
+
+		(struct alchemyNewMarker = PULL_MARKER_NEW(_groupName = "SC.Ui_common.CONTENT_MARKER_GROUPS.CAMOUFLAGE_ALCHEMY"))
+
+		(var balancerInfoEntity:dhEntity =			"getSingleEntity(CC.balancerInfo)")
+		(var accountSelfEntity:dhEntity =			"getSingleEntity(CC.accountSelf)")
+
+		(var isInBalancer:bool =					"balancerInfoEntity != null")
+		(var preBattlePlayerSimple:dhComponent =	"accountSelfEntity.preBattlePlayerSimple")
+		(var isReadyInDivision:bool =				"preBattlePlayerSimple.isReady"		(event "preBattlePlayerSimple.evIsReadyChanged"))
+		(var mouseInstruction:dict =				"isInBalancer		? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.WARNING,
+																			text:			'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
+													 isReadyInDivision	? {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																			text:			'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_EXTERIORS' }
+																		: {	unifiedStatus:	SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																			text:			'IDS_EXCHANGE_CAMOUFLAGES_HINT' }")
 	)
 
 	(style
-		(width = 100%)
-		(height = "EXTERIOR_SMALL_CONTAINER_HEIGHT")
 		(flow = "horizontal")
-		(align = "right|middle")
-		(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.INNER_PANEL")
+		(align = "middle")
+		(width = 100%)
+		(height = "CAMOUFLAGE_BOTTOM_CONTAINER_HEIGHT")
+		(paddingRight = "S")
 		(borderRadiusBottomLeft = "XS")
 		(borderRadiusBottomRight = "XS")
-		(paddingRight = "S")
 	)
 
 	(block
-		(element SwitchWithLeftLabel
-			_state = "isAutopurchaseOnDH"
-			_label = 'IDS_AUTOPURCHASE'
-			_enabled = "exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE && exteriorConfig.canBuy && _isActionsAvailable"
-			_methods = "[ {type: 'inputMapping.onAction', name: 'autopurchaseCamouflage', args: { isAutoBuy: !isAutopurchaseOnDH }} ]"
+		(class $Fullsize)
+		(style
+			(align = "middle")
+			(paddingLeft = "MS")
+		)
+
+		(controller $Tooltip
+			(renderer = 'SimpleStatusTooltip')
+			(args
+				_unifiedStatus =	"mouseInstruction.unifiedStatus"
+				_text =				"mouseInstruction.text"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+
+		(element DefaultButton
+			_enabled =	"!isInBalancer && !isReadyInDivision"
+			_label =	'IDS_EXCHANGE_CAMOUFLAGES'
+			_width =	110px
+			_type =		"SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+			_size =		"SC.Ui_styles.SIZE.SMALL"
+			_methods = "[	{ type: 'inputMapping.onRequest',	name: 'showAlchemyExchangeWindow',		args: { _exchangedItem: SC.Common.ALCHEMY_TYPE.CAMOUFLAGE } },
+							{ type: alchemyNewMarker.isVisible ? 'direct.action' : '', name: 'option.set', args: [ 'ui.alchemy.isCamouflageAlchemyNew', false ] }]"
+		)
+
+		(block
+			(macro DEFAULT_CONTROL_MARKER_ANIMATION "alchemyNewMarker.isVisible && isOwned")
+			(style
+				(position = "absolute")
+				(top = "XXS")
+				(left = "XLM")
+			)
+
+			(element MarkerNew)
+		)
+	)
+
+	(block
+		(controller $Instance renderer='SwitchWithLeftLabel'
+			(bind enabled "isExpendableCamoRoute")
+			(args
+				_state = "isAutopurchaseOnDH"
+				_label = 'IDS_AUTOPURCHASE'
+				_enabled = "exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE && exteriorConfig.canBuy && _isActionsAvailable"
+				_methods = "[ {type: 'inputMapping.onAction', name: 'autopurchaseCamouflage', args: { isAutoBuy: !isAutopurchaseOnDH }} ]"
+			)
 		)
 
 		(controller $Tooltip
 			(renderer = 'AutoPurchaseTooltip')
+			(bind enabled "isExpendableCamoRoute")
 			(args
 				_type = "SC.Common.AUTOPURCHASABLE_ITEMS.CAMOUFLAGE"
 				_isAutopurchaseOn = "isAutopurchaseOnDH"

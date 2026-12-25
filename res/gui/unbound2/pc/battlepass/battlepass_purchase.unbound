@@ -133,6 +133,7 @@
 			(bind count "SC.Common.BATTLEPASS_TYPES.ALL.length")
 			(args
 				_bpStaticInfo = "battlePassBasicInfo"
+				_index = "$index"
 			)
 		)
 	)
@@ -146,22 +147,7 @@
 			(hgap = "XLM")
 		)
 
-		(element BattlePassPurchaseButton
-			_text = 'IDS_BATTLEPASS_PURCHASE_GOLD_TEXT'
-			_label = 'IDS_GOLD'
-			_name = 'battlepass_buy_gold_button'
-			_methods = "[
-				{
-					type: 'inputMapping.onAction',
-					name: 'navigateTo',
-					args: {
-							route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
-							data: buyGoldRequestParams
-					}
-				}
-			]"
-		)
-
+		(element BattlePassPurchaseGoldButton)
 
 		(element BattlePassPurchaseButton
 			_text = 'IDS_BATTLEPASS_PURCHASE_RUB_TEXT'
@@ -174,7 +160,8 @@
 					name: 'navigateTo',
 					args: {
 							route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
-							data: { url: SC.Ui_windows.GUI_URL.BATTLEPASS_BUY_FOR_RUBLES}
+							data: { url: SC.Ui_windows.GUI_URL.BATTLEPASS_BUY_FOR_RUBLES
+						}
 					}
 				}
 			]"
@@ -182,7 +169,10 @@
 	)
 )
 
-(def element BattlePassTypeCard (_bpStaticInfo:dict = {})
+(def element BattlePassTypeCard (	_index:number = 0,
+									_isInBPRoute:bool = true,
+									_bpStaticInfo:dict = {},
+									_methods:array = [])
 	(scope
 		(struct stageSize = STAGE_SIZE())
 		(struct mouseHandler = MOUSE_HANDLER())
@@ -190,17 +180,17 @@
 		(var battlePassEntity:dhEntity = "getSingleEntity(CC.battlePass)")
 		(struct battlePassType = PULL_BATTLEPASS_TYPE(_component = "battlePassEntity.battlePass"))
 
-		(var bpTypeUi:str = "SC.Common.BATTLEPASS_TYPES.VALUE_TO_NAME[$index]")
+		(var bpTypeUi:str = "SC.Common.BATTLEPASS_TYPES.VALUE_TO_NAME[_index]")
 		(var battlePassTypeName:str = "battlePassType.isPaidRegular ? 'BONUSES' : bpTypeUi")
-		(var isCardPaidBig:bool = "$index == SC.Common.BATTLEPASS_TYPES.PAID_ENHANCED")
+		(var isCardPaidBig:bool = "_index == SC.Common.BATTLEPASS_TYPES.PAID_ENHANCED")
 		(var isBattlePassBonuses:bool = "isCardPaidBig && !battlePassType.isFree")
-		(var isCostBlockVisible:bool = "$index > battlePassType.type")
+		(var isCostBlockVisible:bool = "_index > battlePassType.type")
 
 		(var battlePassTitle:str = "isBattlePassBonuses ? 'BONUSES' : bpTypeUi")
 
 		(var accountResourceComponent:dhComponent = "getSingleComponent(CC.accountResource)")
 		(var currentGoldBalance:number = "accountResourceComponent.gold" (event "accountResourceComponent.evChangedGold"))
-		(var isGoldEnough:bool = "currentGoldBalance >= _bpStaticInfo[$index].price")
+		(var isGoldEnough:bool = "currentGoldBalance >= _bpStaticInfo[_index].price")
 
 		(var isLargeDimension:bool =	"stageSize.width > 1400 && stageSize.height > 900")
 		(var bpImageSize:number =		"isLargeDimension ? 256 : 185")
@@ -210,7 +200,7 @@
 
 		(var bpTypeImage:str = "'url:../sse/battlepass/types/big/' + toLower(bpTypeUi) + '.png'")
 	)
-	(bind name "'BattlePassTypeCard' + $index")
+	(bind name "'BattlePassTypeCard' + _index")
 
 	(macro STRUCT_MOUSE_DISPATCHER
 		_mouseHandler = "mouseHandler"
@@ -221,16 +211,17 @@
 		(height = {720:510px, 1080:692px})
 		(align = "center")
 		(backgroundColor = 0x03FFFFFF)
-		(alpha = 0)
+		(alpha = "_isInBPRoute ? 0 : 1")
 	)
 
 	(controller $Animation
 		(bindcall play
-			delay		= "0.3 + 0.1*$index"
+			delay		= "0.3 + 0.1 * _index"
 			duration	= 0.15
 			from		= "{ alpha: 0, top: 10 }"
 			to			= "{ alpha: 1, top: 0 }"
 			on = 'addedToStage'
+			(bind enabled "_isInBPRoute")
 		)
 	)
 
@@ -344,6 +335,7 @@
 			(content
 				(style
 					(width = 100%)
+					(paddingLeft = 1px)
 					(paddingRight = "SXS")
 					(paddingTop = "{ 720:SXS, 1080:MS }")
 				)
@@ -353,7 +345,7 @@
 						(vgap =  "SXS")
 					)
 					(controller $Repeat renderer='BattlePassCardDescription'
-						(bind count "_bpStaticInfo[$index].paragraphsCount")
+						(bind count "_bpStaticInfo[_index].paragraphsCount")
 						(args
 							_type = "bpTypeUi"
 						)
@@ -387,23 +379,24 @@
 		)
 
 		(block
+			(bind name "toLower(battlePassTitle + '_bp_cost')")
 			(style
 				(bind marginTop "isCostBlockVisible ? M : 0px")
 				(bind marginBottom "isCostBlockVisible ? M : 0px")
 			)
+
 			(controller $Instance renderer='PriceTagWithLabel'
 				(bind enabled "isCostBlockVisible")
 				(args
 					_label = 'IDS_COST_COLON'
 					_labelAlpha = "TC"
 					_priceInfo = "{
-						finalPrice: _bpStaticInfo[$index].price,
+						finalPrice: _bpStaticInfo[_index].price,
 						currency: SC.Common.CURRENCIES.GOLD
 					}"
 				)
 			)
 		)
-
 
 		(block
 			(controller $Instance renderer = 'DefaultButton'
@@ -416,14 +409,27 @@
 					_defaultFocused = "isCardPaidBig"
 					_focusIndex = 0
 					_label = 'IDS_BATTLEPASS_PURCHASE_BUTTON_GOLD'
-					_methods = "[
+					_methods = "_methods.length ? _methods : [
 						{
 							type: 'inputMapping.onRequest',
 							name: 'showBattlePassPurchaseConfirm',
-							args: { _battlePassTypeName: battlePassTypeName, _battlePassType: $index }
+							args: { _battlePassTypeName: battlePassTypeName, _battlePassType: _index }
 						}
 					]"
 				)
+			)
+
+			(controller $Tooltip
+				(renderer = 'ResourceDeficitTooltip')
+				(bind enabled "!isGoldEnough")
+				(args
+					_priceInfo = "{
+						finalPrice: _bpStaticInfo[_index].price,
+						accountCurrency: currentGoldBalance,
+						currency: SC.Common.CURRENCIES.GOLD
+					}"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 			)
 		)
 	)
@@ -447,6 +453,7 @@
 		(var bpBonusesPositive:dhCollection = "battlePassBonusesCollection.getChildByPath('byCategory.' + SC.Common.BATTLEPASS_BONUSES_CATEGORIES.POSITIVE + '.sorted')")
 		(var bpBonusesRewards:dhCollection = "battlePassBonusesCollection.getChildByPath('byCategory.' + SC.Common.BATTLEPASS_BONUSES_CATEGORIES.PAID_SSE_REWARDS + '.sorted')")
 		(var bpBoundRewards:dhCollection = "battlePassBonusesCollection.getChildByPath('byCategory.' + SC.Common.BATTLEPASS_BONUSES_CATEGORIES.BOUND_REWARDS + '.sorted')")
+		(var bpMetaEventBonuses:dhCollection = "battlePassBonusesCollection.getChildByPath('byCategory.' + SC.Common.BATTLEPASS_BONUSES_CATEGORIES.TEXT_BONUSES + '.sorted')")
 
 		(var bpBonusesRewardsLen:number = "bpBonusesRewards.length ?: 0")
 		(var bpBoundRewardsLen:number = "bpBoundRewards.length ?: 0")
@@ -507,8 +514,23 @@
 
 	(block
 		(style (bind marginBottom "hasMultiRewards ? M : 0px"))
-		(controller $Instance renderer='BpBonusesMultipleRewards'
+		(controller $Instance renderer='BpBonusesAdditionalRewards'
 			(bind enabled "hasMultiRewards")
+			(args
+				_text = 'IDS_BATTLEPASS_PURCHASE_PAID_ENHANCED_BONUS_MULTIPLE_REWARDS'
+				_tooltipText = 'IDS_BATTLEPASS_PURCHASE_PAID_ENHANCED_BONUS_MULTIPLE_REWARDS_TOOLTIP'
+			)
+		)
+	)
+
+	(block
+		(style (bind marginBottom "bpMetaEventBonuses.length ? M : 0px"))
+
+		(controller $Repeat renderer='BpMetaEventBonus'
+			(bind count "bpMetaEventBonuses.length")
+			(args
+				_entityId = "bpMetaEventBonuses[$index].id"
+			)
 		)
 	)
 
@@ -585,6 +607,50 @@
 	)
 )
 
+(def element BpBonusesAdditionalRewards (_text:str = '', _tooltipText:str = '')
+	(style
+		(flow = "horizontal")
+		(backgroundColor = "NO_COLOR")
+	)
+
+	(tf
+		(class $TextDefaultBoldNM)
+		(style (alpha = "TC"))
+		(bind text "_text")
+	)
+
+	(block
+		(style
+			(width = 22px)
+			(height = 22px)
+			(marginTop = "-XS")
+			(marginLeft = "XS")
+			(backgroundImage = 'url:../service_kit/buttons/info_tab_new.png')
+		)
+	)
+
+	(controller $Tooltip
+		(renderer ='SimpleStatusTooltip')
+		(args
+			_text = "_tooltipText"
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.INFO"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element BpMetaEventBonus (_entityId:number = 0)
+	(scope
+		(var bpMetaEventBonus:dhComponent = "getEntity(_entityId).battlePassBonus")
+		(var bpText:str = "bpMetaEventBonus.description.attributeIDS + '_' + $index")
+	)
+	(style (width = 100%))
+	(element BpBonusesAdditionalRewards
+		_text = "tr(bpText)"
+		_tooltipText = "tr(bpText + '_TOOLTIP')"
+	)
+)
+
 (def element BattlePassScrollAreaShadowTop ()
 	(scope
 		(struct shadowData = SCROLL_SHADOW_ALPHA_INFO())
@@ -628,9 +694,17 @@
 (def element BattlePassPurchaseButton (	_text:str = '',
 										_label:str = '',
 										_name:str = '',
+										_type:str = "SC.Ui_styles.BUTTON_TYPE.ACCENT",
 										_focusIndex:number = 1,
-										_methods:array = [])
-	(style (flow = "horizontal"))
+										_enabled:bool = true,
+										_hasDeficitTooltip:bool = false,
+										_methods:array = [],
+										_priceInfo:dict = {})
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+	)
+
 	(tf
 		(class $TextDefaultNM)
 		(style
@@ -640,13 +714,63 @@
 		(bind text "_text")
 	)
 
-	(element DefaultButton
-		_width = 180px
-		_isTransactionBtn = true
-		_type = "SC.Ui_styles.BUTTON_TYPE.ACCENT"
-		_focusIndex = "_focusIndex"
-		_name = "_name"
-		_label = "_label"
-		_methods = "_methods"
+	(block
+		(element DefaultButton
+			_width = 180px
+			_isTransactionBtn = true
+			_enabled = "_enabled"
+			_type = "_type"
+			_focusIndex = "_focusIndex"
+			_name = "_name"
+			_label = "_label"
+			_methods = "_methods"
+		)
+		(controller $Tooltip
+			(renderer = 'ResourceDeficitTooltip')
+			(bind enabled "_hasDeficitTooltip")
+			(args
+				_priceInfo = "_priceInfo"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+)
+
+(def element BattlePassPurchaseGoldButton (_text:str = 'IDS_BATTLEPASS_PURCHASE_GOLD_TEXT')
+	(scope
+		(var battlePassComponent:dhComponent = "getSingleComponent(CC.battlePass)")
+		(var finishTime:number = "battlePassComponent.finishTime" (event "battlePassComponent.evChanged"))
+
+		(var levelsList:dhCollection = "getCollection(CC.battlePassLevel)")
+		(struct battlePassCurrentLevel = PULL_BATTLEPASS_CURRENT_LEVEL())
+		(var levelsRemaining:number = "levelsList.length - battlePassCurrentLevel.level")
+
+		(struct battlePassPrice = PULL_BATTLEPASS_PRICES(_component="battlePassComponent"))
+		(struct battlePassType = PULL_BATTLEPASS_TYPE(_component = "battlePassComponent"))
+
+		(var buyGoldRequestParams:dict = "{ url: SC.Ui_windows.GUI_URL.BATTLEPASS_SHOP_IN_GAME,
+											battlepass_type: battlePassType.type,
+											battlepass_expiration_date: finishTime,
+											remaining_level: levelsRemaining,
+											total_levels: levelsList.length,
+											level_price: battlePassPrice.levelPrice,
+											battlepass_price: battlePassPrice.regularPrice,
+											battlepass_big_price: battlePassPrice.enhancedPrice}")
+	)
+
+	(element BattlePassPurchaseButton
+		_text = "_text"
+		_label = 'IDS_GOLD'
+		_name = 'battlepass_buy_gold_button'
+		_methods = "[
+			{
+				type: 'inputMapping.onAction',
+				name: 'navigateTo',
+				args: {
+					route: SC.Ui_windows.ROUTE.OVERLAY_BROWSER,
+					data: buyGoldRequestParams
+				}
+			}
+		]"
 	)
 )

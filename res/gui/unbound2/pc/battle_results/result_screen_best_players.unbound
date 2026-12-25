@@ -1,0 +1,340 @@
+(def constant VALUABLE_PLAYERS "{
+	MVP: 0,
+	SVP: 1
+}")
+
+(def constant BEST_PLAYER_STAT_TYPES "{ # Used for accessing icon and IDS
+	EXP: 'exp',
+	FRAG: 'frag',
+	ASSIST: 'assist'
+}")
+
+(def constant BEST_PLAYER_STAT_KEYS "{ # Used for accessing stat value
+	BEST_PLAYER_STAT_TYPES.EXP: 'exp',
+	BEST_PLAYER_STAT_TYPES.FRAG: 'ships_killed',
+	BEST_PLAYER_STAT_TYPES.ASSIST: 'assist_kills'
+}")
+
+(def constant BEST_PLAYER_STAT_RENDER_ORDER "[
+	BEST_PLAYER_STAT_TYPES.EXP,
+	BEST_PLAYER_STAT_TYPES.FRAG,
+	BEST_PLAYER_STAT_TYPES.ASSIST
+]")
+
+(def constant PLAYER_NOMINATION_TIER_COLORS "{
+	GOLD: 0xFFFFD966,
+	SILVER: 0xFFCCE4E4,
+	BRONZE: 0xFFCC9966
+}")
+
+(def element BestPlayersSection (_isShipsVisible:bool = false, _isCinematicFinished:bool = false)
+	(scope
+		(struct stageSize = STAGE_SIZE())
+	)
+
+	
+	
+	(class $MiddleVHAbsolutely)
+	(style
+		(bind width "stageSize.width")
+		(bind height "stageSize.height")
+		(maxWidth = 3500px)
+		(maxHeight = {1080: 1080px, 2160: 300px})
+	)
+
+	(element RealBestPlayersSection
+		_isShipsVisible = "_isShipsVisible"
+		_isCinematicFinished = "_isCinematicFinished"
+	)
+)
+
+(def element RealBestPlayersSection (_isShipsVisible:bool = false, _isCinematicFinished:bool = false)
+	(scope
+		(var battleResultEntity:dhEntity = "getSingleEntity(CC.battleResultsStructured)")
+		(var battleResultStructuredComponent:dhComponent = "battleResultEntity.battleResultsStructured")
+		(var valuablePlayersData:array = "battleResultStructuredComponent.valuablePlayers")
+
+		(var battleResultsComponent:dhComponent = "battleResultEntity.battleResultsComponent")
+		(var playersData:dict = "battleResultsComponent.players" (event "battleResultsComponent.evChanged"))
+	)
+
+	(bindcall externalCall 'sound.playSetSoundDirect' "['mvp', 'mvpOpened']" on='addedToStage')
+	(bindcall externalCall 'sound.playSetSoundDirect' "['mvp', 'mvpClosed']" on='removedFromStage')
+
+	(class $Fullsize)
+
+	(block
+		(style
+			(position = "absolute")
+			(top = {720: 100px, 1080: 364px})
+			(left = {1280: 40px, 1920: 120px})
+			(alpha = 0)
+			(visualOffsetY = 40px)
+		)
+
+		(controller $Animation
+			(bindcall play
+				to =		"{ alpha: 1, visualOffsetY: 0px }"
+				duration =	0.3
+				delay =		"_isCinematicFinished ? 0.1 : 2.5"
+				action =	"kill"
+				on='addedToStage'
+				(bind enabled "_isShipsVisible")
+			)
+		)
+
+		(element BestPlayerInfo
+			_valuableStats = "valuablePlayersData[VALUABLE_PLAYERS.MVP]"
+			_nominationType='MVP'
+			_playerData = "playersData[valuablePlayersData[VALUABLE_PLAYERS.MVP].accountDBID]"
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(top = {720: 100px, 1080: 364px})
+			(right = {1280: 40px, 1920: 120px})
+			(alpha = 0)
+			(visualOffsetY = 40px)
+		)
+
+		(controller $Animation
+			(controllerEvents  evLooserDataShown)
+			(dispatch evPBSAnimationFinished dir="EventDirection.UP" init=false watch=false on='evLooserDataShown' (bind enabled "_isShipsVisible"))
+
+			(bindcall play
+				to =		"{ alpha: 1, visualOffsetY: 0px }"
+				duration =	0.3
+				delay =		"_isCinematicFinished ? 0.1 : 2.5"
+				action =	"kill"
+				onEndedEvent = 'evLooserDataShown'
+				on='addedToStage'
+				(bind enabled "_isShipsVisible")
+			)
+		)
+
+		(element BestPlayerInfo
+			_valuableStats = "valuablePlayersData[VALUABLE_PLAYERS.SVP]"
+			_nominationType='SVP'
+			_playerData = "playersData[valuablePlayersData[VALUABLE_PLAYERS.SVP].accountDBID]"
+		)
+	)
+)
+
+(def element BestPlayerInfo (_valuableStats:dict=null, _nominationType:str= '', _playerData:dict=null)
+	(scope
+		(var bestStatValue:number = "_valuableStats.bestStatValue")
+	)
+
+	(hblock
+		(style (marginBottom = "LM"))
+
+		(element PlayerDogTag
+			_playerId = "_playerData.account_db_id"
+			_size = 140px
+			_forceAssetDir = "SC.Battle.DOG_TAG_SIZE.MEDIUM"
+		)
+
+		(block
+			(style (marginLeft = "S"))
+			(block
+				(style
+					(marginTop = "MS")
+					(marginBottom = "SXS")
+				)
+				(element NominationPlayerTitle
+					_tier="_playerData.tier"
+					_nominationType="_nominationType"
+				)
+			)
+
+			(block
+				(style
+					(width = 270px)
+					(marginBottom = 18px)
+				)
+
+				(element PlayerStereotype
+					_fontSize= 28
+					_playerDbId = 			"_playerData.account_db_id"
+					_clanTag =				"_playerData.clan_tag"
+					_clanTagColor =			"_playerData.clan_color != null ? toHex(_playerData.clan_color) : ''"
+					_isBot =				"_playerData.isBot"
+					_isAbuser =				"_playerData.is_abuser"
+					_noRank =				false
+					_noRating =				false
+					_isHorizontal = 		true
+				)
+			)
+
+			(element PBSPlayerWithShip
+				_shipId = "_playerData.vehicle_type_id"
+				_isSelf = true
+				_isEnemy = false
+				_fontSize = "SIZE.LARGE"
+				_masteryRank = "_playerData.masteryRank"
+				_masteryRank = "_playerData.masteryTier"
+			)
+
+		)
+	)
+
+	(hblock
+		(style
+			(height = 100%)
+			(marginLeft = "L")
+			(marginBottom = 20px)
+			(hgap = "L")
+		)
+
+		(controller $Repeat renderer='BestPlayerStat'
+			(bind items "BEST_PLAYER_STAT_RENDER_ORDER")
+			(args
+				_value = "_playerData[BEST_PLAYER_STAT_KEYS[$item]]"
+				_type = "$item"
+			)
+		)
+	)
+
+	(tf
+		(class $TextDefaultBold24NM)
+		(style
+			(alpha = "TA")
+			(marginTop = "L")
+			(marginLeft = "L")
+			(marginBottom = "MS")
+		)
+		(text = 'IDS_NOMINATIONS_BATTLE_STAT_TITLE')
+	)
+
+	(block
+		(style
+			(marginLeft = "L")
+			(marginBottom = "MS")
+		)
+		(element BestPlayerBestStat
+			_isBest = "_valuableStats.isDamageBest"
+			_value = "_valuableStats.damage"
+			_statName = 'DAMAGE'
+		)
+	)
+
+	(block
+		(style (marginLeft = "L"))
+		(controller $Instance renderer='BestPlayerBestStat'
+			(bind enabled "toBool(_valuableStats.bestStat)")
+			(args
+				_isBest = true 
+				_value = "bestStatValue"
+				_statName = "_valuableStats.bestStat"
+			)
+		)
+	)
+)
+
+(def element NominationPlayerTitle (_nominationType:str = '', _tier:number = "SC.Result_screen.PLAYER_NOMINATION_TIERS.NONE", _isSmallSize:bool = false)
+	(tf
+		(bind class "_isSmallSize ? '$TextDefaultBold18NM' : '$TextDefaultBold20NM'")
+		(style
+			(textColor = "	_tier == SC.Result_screen.PLAYER_NOMINATION_TIERS.GOLD 		? PLAYER_NOMINATION_TIER_COLORS.GOLD :
+							_tier == SC.Result_screen.PLAYER_NOMINATION_TIERS.SILVER 	? PLAYER_NOMINATION_TIER_COLORS.SILVER
+																						: PLAYER_NOMINATION_TIER_COLORS.BRONZE")
+		)
+		(bind text "'IDS_' + _nominationType + '_NOMINATION'")
+	)
+
+	(controller $Tooltip
+		(renderer ='DescriptionTooltip')
+		(args
+			_width = 280px
+			_text = "'IDS_' + _nominationType + '_NOMINATION_DESC'"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element BestPlayerStat (_value:number, _type:str)
+	(style
+		(height = 40px)
+		(align = "middle|center")
+		(flow = "horizontal")
+	)
+
+	(tf
+		(class $TextDefaultBold58NM)
+		(style (alpha = "TA"))
+		(bind text "_value != null ? formatSeparator(_value) : ''")
+	)
+
+	(block
+		(style
+			(width = 38px)
+			(height = 38px)
+			(marginLeft = "SXS")
+			(backgroundSize = "cover")
+			(bind backgroundImage "'swf:../service_kit/battle_results_svg/battle_results_svg.swf:icon_stat_' + _type")
+		)
+	)
+
+	(controller $Tooltip
+		(renderer ='DescriptionTooltip')
+		(args
+			_width = "	_type == BEST_PLAYER_STAT_TYPES.EXP 	? 120px :
+						_type == BEST_PLAYER_STAT_TYPES.FRAG	? 200px :
+						_type == BEST_PLAYER_STAT_TYPES.ASSIST	? 180px
+																: DEFAULT_TOOLTIP_WIDTH"
+			_text = "'IDS_' + _type + '_STAT'"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element BestPlayerBestStat (_value:number, _statName:str, _isBest:bool)
+	(style (flow = "horizontal"))
+
+	(tf
+		(class $TextDefaultBold36NM)
+		(style (alpha = "TA"))
+		(bind text "_value != null ? formatSeparator(_value) : ''")
+	)
+
+	(block
+		(style
+			(marginLeft = "SXS")
+			(marginTop = "-XXS")
+		)
+		(hblock
+			(style
+				(align = "middle")
+				(bind alpha "_isBest ? 1 : 0")
+			)
+
+			(block
+				(style
+					(width = 14px)
+					(height = 14px)
+					(backgroundImage = 'url:../service_kit/icons/blue_star.png')
+				)
+			)
+
+			(tf
+				(class $TextDefault14NM)
+				(style
+					(textColor = "SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE")
+					(alpha = "TC")
+				)
+				(text = 'IDS_BEST_PLAYER_STAT')
+			)
+		)
+
+		(tf
+			(class $TextDefaultNM)
+			(style
+				(marginTop = "XXS")
+				(alpha = "TC")
+			)
+			(bind text "'IDS_' + _statName + '_STAT'")
+		)
+	)
+)

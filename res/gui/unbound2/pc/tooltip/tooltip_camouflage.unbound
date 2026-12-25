@@ -1,20 +1,26 @@
-(def element CamouflageTooltip (_id:number, _isReward:bool=false, _amount:number=0, _fakeColorScheme:dict=null,
-								_noMouseInstructions:bool=false, _rewardShipId:number=null)
+(def element CamouflageTooltip (_id:number, _isReward:bool = false, _amount:number = 0, _fakeColorScheme:dict = null, 
+								_noMouseInstructions:bool = false, _rewardShipId:number = null, _isMimicMSkinToPermoflage:bool = false, _hideManagementStatuses:bool = true)
 	(scope
-		(var shipEntityFromReward:gfx = "$datahub.getPrimaryEntity(CC.ship, _rewardShipId)")
-		(var rewardShipNameIDS:str = "shipEntityFromReward ? toUpper(tr(shipEntityFromReward.ship.nameIDS)) : ''")
+		(var shipEntityFromReward:dhEntity =	"getPrimaryEntity(CC.ship, _rewardShipId)")
+		(var rewardShipNameIDS:str =			"shipEntityFromReward ? toUpper(tr(shipEntityFromReward.ship.nameIDS)) : ''")
 
-		(var exteriorEntity:gfx = "$datahub.getPrimaryEntity(CC.exteriorConfig, _id)")
-		(var exteriorConfig:gfx = "exteriorEntity.exteriorConfig")
-		(var ownCamouflageComponent:gfx = "exteriorEntity.ownCamouflage")
-		(var hasOwnCamouflage:bool = "exteriorEntity.hasComponent(CC.ownCamouflage)")
-		(var isCamouflage:bool = "exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE")
-		(var isPermoflage:bool = "exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.PERMOFLAGE")
+		(var exteriorEntity:dhEntity =				"getPrimaryEntity(CC.exteriorConfig, _id)")
+		(var exteriorConfig:dhComponent =			"exteriorEntity.exteriorConfig")
+		(var ownCamouflageComponent:dhComponent =	"exteriorEntity.ownCamouflage")
+		(var hasOwnCamouflage:bool =				"exteriorEntity.hasComponent(CC.ownCamouflage)")
 
-		(var camouflageName:str = "exteriorConfig.name")
+		(var exteriorType:number =	"exteriorConfig.type ?: SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE")
+		(var isCamouflage:bool =	"exteriorType == SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE")
+		(var isPermoflage:bool =	"exteriorType == SC.Exteriors.EXTERIOR_TYPE.PERMOFLAGE")
+		(var isSkin:bool =			"exteriorType == SC.Exteriors.EXTERIOR_TYPE.SKIN")
+		(var isMSkin:bool =			"exteriorType == SC.Exteriors.EXTERIOR_TYPE.MSKIN")
+
+		(var camouflageName:str =			"exteriorConfig.name")
+
+		(var camoGroup:str = "hasOwnCamouflage ? ownCamouflageComponent.camoGroup : ''" (event "ownCamouflageComponent.evUpdated"))
 
 		(var exteriorPriceName:str =	"exteriorConfig && !isCamouflage	? toString(_id) :
-										hasOwnCamouflage					? 'CAMOUFLAGE_GROUP_' + ownCamouflageComponent.camoGroup
+										hasOwnCamouflage					? 'CAMOUFLAGE_GROUP_' + camoGroup
 																			: ''")
 
 		(struct camouflagePrice = PULL_PRICE(_entityId = "exteriorPriceName" _actionId = "SC.Common.PRICE_ACTION.BUY"))
@@ -44,18 +50,15 @@
 		(struct peculiarityPref = GET_PREF_BOOL(_option = "'ui.peculiarityEnabled'"))
 		(var isPeculiarityDisabled:bool = "exteriorConfig.peculiarity && !peculiarityPref.value")
 
-		(var isUnlinkedMSkin:bool = "	(exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.MSKIN) &&
-										((_isReward && !_rewardShipId) || (!_isReward && !isLinkedToShip))")
-
-		(var isLinkedMSkin:bool = "	(exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.MSKIN) &&
-									((_isReward && _rewardShipId) || (!_isReward && isLinkedToShip))")
+		(var isUnlinkedMSkin:bool =	"isMSkin && ((_isReward && !_rewardShipId) || (!_isReward && !isLinkedToShip && exteriorsInStorage > 0))  && !_isMimicMSkinToPermoflage")
+		(var isLinkedMSkin:bool =	"isMSkin && ((_isReward && _rewardShipId) || (!_isReward && isLinkedToShip) || _isMimicMSkinToPermoflage)")
 
 		
 		(var amount:number = "_isReward	? _amount : exteriorsInStorage")
 		(var isInstalled:bool = "exteriorEntity && exteriorEntity.hasComponent(CC.installedCamouflage) && !_isReward" (event "exteriorEntity.evAdded") (event "exteriorEntity.evRemoved"))
 		(var isExpired:bool = "isInstalled && amount == 0 && !_isReward")
 		(var isAmountVisible:bool = "amount > 0 && (isCamouflage || isUnlinkedMSkin)")
-		(var isNotInStorageVisible:bool = "!amount && (isCamouflage || isUnlinkedMSkin) && !isExpired")
+		(var isNotInStorageVisible:bool = "!amount && (isCamouflage || isMSkin) && !isExpired")
 		
 
 		(var canBeBought:bool = "exteriorConfig.canBuy && (isCamouflage || amount == 0)")
@@ -70,9 +73,39 @@
 		
 		(var useRepaintedIcon:bool = "camoColorSchemes.length > 0 || _fakeColorScheme")
 
-		(var headerIconPath:str =	"isCamouflage	? ('url:../exteriors/camouflages/' + camouflageName + '.png') :
-									isPermoflage	? ('url:../exteriors/permoflages/' + camouflageName + '.png')
-													: ('url:../exteriors/skins/' + camouflageName + '.png')")
+
+		
+		(struct alchemyRate = PULL_PRICE(_entityId = "SC.Exteriors.EXCHANGE_TYPES.CAMOS_TO_MSKIN"	_actionId = "SC.Common.PRICE_ACTION.INFO"))
+
+		(var isExchangeable:bool =			"ownCamouflageComponent.isExchangeable")
+
+		(var camouflageAlchemy:dhComponent = "getSingleComponent(CC.camouflageAlchemy)")
+		(var alchemySourceId:number =		"camouflageAlchemy.sourceIdByTargetId[exteriorConfig.id] ?: 0")
+		(var alchemySourceEntity:dhEntity =	"alchemySourceId ? getPrimaryEntity(CC.exteriorConfig, alchemySourceId) : null")
+		(var alchemySourceCount:number =	"alchemySourceEntity.countComponent.value ?: 0"		(event "alchemySourceEntity.countComponent.evChanged"))
+		(var alchemySourceName:str =		"alchemySourceEntity ? alchemySourceEntity.exteriorConfig.name : ''")
+		(var isEnoughPrecursor:bool =		"alchemySourceCount >= alchemyRate.info.finalPrice")
+		(var camosLeftToTransfer:number =	"!isEnoughPrecursor ? alchemyRate.info.finalPrice - alchemySourceCount : 0")
+
+		(var alchemyTargetId:number =			"camouflageAlchemy.targetIdBySourceId[exteriorConfig.id] ?: 0")
+		(var alchemyTargetEntity:dhEntity =		"alchemyTargetId ? getPrimaryEntity(CC.exteriorConfig, alchemyTargetId) : null")
+		(var alchemyTargetCount:number =		"alchemyTargetEntity.countComponent.value ?: 0"		(event "alchemyTargetEntity.countComponent.evChanged"))
+		(var isPermoVersionLinkedToShip:bool =	"alchemyTargetEntity.ownCamouflage.isLinkedToShip"	(event "alchemyTargetEntity.ownCamouflage.evUpdated"))
+
+		(var isAlchemyStatusLineEnabled:bool =	"!_hideManagementStatuses && !_isReward && ((isMSkin && (amount == 0) && toBool(alchemySourceId)) || (isCamouflage && isExchangeable && (amount >= alchemyRate.info.finalPrice) && (alchemyTargetCount == 0)))")
+		(var alchemyStatusLineText:str =		"isAlchemyStatusLineEnabled		?	isCamouflage		? 'IDS_CAMO_CAN_UPGRADE_TO_PERMANENT' :
+																					isEnoughPrecursor	? 'IDS_CAMO_CAN_UPGRADE_FROM_EXPENDABLE'
+																										: subst('IDS_CAMO_EXCHANGE_NOT_AVAILABLE', [], { _amount: toString(camosLeftToTransfer) }, camosLeftToTransfer)
+																				: ''")
+
+		(var isPermoVersionLinkedToShipHelperEnabled:bool = "!_isReward && isCamouflage && isPermoVersionLinkedToShip && isInstalled && !_hideManagementStatuses")
+		
+
+
+		(var headerIconPath:str =	"alchemySourceName	? ('url:../exteriors/camouflages/' + alchemySourceName + '.png') :
+									 isCamouflage		? ('url:../exteriors/camouflages/' + camouflageName + '.png') :
+									 isPermoflage		? ('url:../exteriors/permoflages/' + camouflageName + '.png')
+														: ('url:../exteriors/skins/' + camouflageName + '.png')")
 
 		(var headerIconType:number = "useRepaintedIcon	?	SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.CAMO_REPAINT
 														:	SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.SIMPLE")
@@ -82,16 +115,15 @@
 		(var exteriorConfigNameUpper:str = "tr('IDS_' + toUpper(camouflageName))")
 		(var shipName:str = "_rewardShipId ? rewardShipNameIDS : shipNameIDS")
 
-		(var exteriorEntityRestrictions:gfx = "exteriorEntity.shipListRestrictions" (event "exteriorEntity.evAdded") (event "exteriorEntity.evRemoved"))
+		(var exteriorEntityRestrictions:dhComponent = "exteriorEntity.shipListRestrictions")
 		(var exteriorEntityLevelFiltersRoman:str ="exteriorEntityRestrictions ? exteriorEntityRestrictions.levelString : ''" (event "exteriorEntityRestrictions.evUpdate"))
 		(var hasLevelRestrictions:bool = "exteriorEntityLevelFiltersRoman.length > 0")
 
-		(var headerText:str = "	isLinkedMSkin || isPermoflage ||
-								exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.SKIN	? subst('IDS_EXTERIOR_NAME_WITH_SHIP',  [], {	exteriorName: exteriorConfigNameUpper,
-																																		shipName: shipName}) :
-								hasLevelRestrictions									? subst('IDS_EXTERIOR_NAME_WITH_LEVEL', [], {	exteriorName: exteriorConfigNameUpper,
-																																		levelRange: exteriorEntityLevelFiltersRoman })
-																						: exteriorConfigNameUpper")
+		(var headerText:str = "	isLinkedMSkin || isPermoflage || isSkin		? subst('IDS_EXTERIOR_NAME_WITH_SHIP',  [], {	exteriorName: exteriorConfigNameUpper,
+																															shipName: shipName}) :
+								hasLevelRestrictions						? subst('IDS_EXTERIOR_NAME_WITH_LEVEL', [], {	exteriorName: exteriorConfigNameUpper,
+																															levelRange: exteriorEntityLevelFiltersRoman })
+																			: exteriorConfigNameUpper")
 
 		(var subheaderText:str = "'IDS_EXTERIOR_TYPE_' + SC.Exteriors.EXTERIOR_TYPE.VALUE_TO_NAME[exteriorConfig.type]")
 
@@ -117,7 +149,8 @@
 																:	{	_unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																		_text: mouseInstructionText }")
 	)
-	(style (width = 320px))
+
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
 	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
@@ -192,8 +225,25 @@
 				(controller $Instance renderer='TooltipSystemDescriptionText'
 					(bind enabled "isNotForSaleVisible")
 					(args
-						_descriptionText = 'IDS_UNAVAILABLE_UNIQUE_CAMOUFLAGE_FOR_PURCHASE'
+						_descriptionText = "camoGroup == SC.Camo_classification.CAMOUFLAGE_GROUPS.UNPURCHASABLE_TROPHY	? 'IDS_UNAVAILABLE_TROPHY_CAMOUFLAGE_FOR_PURCHASE'
+																														: 'IDS_UNAVAILABLE_UNIQUE_CAMOUFLAGE_FOR_PURCHASE'"
 					)
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "isPermoVersionLinkedToShipHelperEnabled"))
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "isPermoVersionLinkedToShipHelperEnabled")
+				(args
+					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+					_text =				'IDS_CAMOUFLAGE_HAS_SAME_MSKIN_LINKED'
 				)
 			)
 		)
@@ -276,6 +326,21 @@
 
 		(block
 			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "isAlchemyStatusLineEnabled"))
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "isAlchemyStatusLineEnabled")
+				(args
+					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.CAMO_MERGE"
+					_text =				"alchemyStatusLineText"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "mouseInstruction"))
 		)
 		(block
@@ -285,6 +350,174 @@
 				(args
 					_unifiedStatus = "mouseInstruction._unifiedStatus"
 					_text = "mouseInstruction._text"
+				)
+			)
+		)
+	)
+)
+
+
+(def element CamouflageAlchemyTooltip (	_id:number, _showAmountInStorage:bool = true, _amount:number = 0, _showIsExchangeable:bool = true, _useRepaintedIcon:bool = false, _hasAlternativeColors:bool = false,
+										_fakeColorScheme:dict = null, _mouseInstruction:dict = null, _isUnlinkedMSkin:bool = false, _isMimicMSkinToPermoflage:bool = false) 
+	(scope
+		(var headerIconType:number = "_useRepaintedIcon	?	SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.CAMO_REPAINT
+														:	SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.SIMPLE")
+
+		(var exteriorEntity:dhEntity =		"getPrimaryEntity(CC.exteriorConfig, _id)")
+		(var exteriorConfig:dhComponent =	"exteriorEntity.exteriorConfig")
+		(var ownCamouflage:dhComponent =	"exteriorEntity.ownCamouflage")
+
+		(var exteriorEntityRestrictions:dhComponent =	"exteriorEntity.shipListRestrictions")
+		(var exteriorEntityLevelFiltersRoman:str =		"exteriorEntityRestrictions.levelString ?: ''"		(event "exteriorEntityRestrictions.evUpdate"))
+		(var hasLevelRestrictions:bool =				"exteriorEntityLevelFiltersRoman.length > 0")
+
+		(var hasOwnCamouflage:bool =	"exteriorEntity.hasComponent(CC.ownCamouflage)")
+		(var isCamouflage:bool =		"exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.CAMOUFLAGE")
+		(var isPermoflage:bool =		"exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.PERMOFLAGE")
+		(var isMSkin:bool =				"exteriorConfig.type == SC.Exteriors.EXTERIOR_TYPE.MSKIN")
+
+		(var camouflageName:str =			"exteriorConfig.name")
+		(var camouflageAlchemy:dhComponent = "getSingleComponent(CC.camouflageAlchemy)")
+		(var alchemySourceId:number =		"camouflageAlchemy.sourceIdByTargetId[exteriorConfig.id] ?: 0")
+		(var alchemySourceEntity:dhEntity =	"alchemySourceId ? getPrimaryEntity(CC.exteriorConfig, alchemySourceId) : null")
+		(var alchemySourceName:str =		"alchemySourceEntity ? alchemySourceEntity.exteriorConfig.name : ''")
+		(var exteriorConfigNameUpper:str =	"tr('IDS_' + toUpper(camouflageName))")
+
+		(var headerIconPath:str =	"alchemySourceName	? 'url:../exteriors/camouflages/' + alchemySourceName + '.png' :
+									 isCamouflage		? 'url:../exteriors/camouflages/' + camouflageName + '.png' :
+									 isPermoflage		? 'url:../exteriors/permoflages/' + camouflageName + '.png'
+														: 'url:../exteriors/skins/' + camouflageName + '.png'")
+
+		(var headerText:str =		"hasLevelRestrictions	? subst('IDS_EXTERIOR_NAME_WITH_LEVEL', [], {	exteriorName: exteriorConfigNameUpper,
+																											levelRange: exteriorEntityLevelFiltersRoman })
+															: exteriorConfigNameUpper")
+
+		(var subheaderText:str = "'IDS_EXTERIOR_TYPE_' + SC.Exteriors.EXTERIOR_TYPE.VALUE_TO_NAME[exteriorConfig.type]")
+
+		
+		(var exteriorsInStorage:number =	"hasOwnCamouflage ? exteriorEntity.countComponent.value : 0"	(event "exteriorEntity.countComponent.evChanged"))
+		(var isAnyAmount:bool =				"exteriorsInStorage > 0")
+		(var isExchangeable:bool =			"ownCamouflage.isExchangeable")
+
+		(var isAmountForceHidden:bool =		"isMSkin && _isMimicMSkinToPermoflage")
+		(var showAmountSection:bool =		"(_showAmountInStorage || _amount > 0) && !isAmountForceHidden")
+
+		(var isUnlinkableShown:bool =		"_isUnlinkedMSkin && !_isMimicMSkinToPermoflage")
+	)
+
+	(style (width = 330px))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderWithIconAndText
+			_imageWidth =		60px
+			_imageHeight =		60px
+			_imageUrl =			"headerIconPath"
+			_headerText =		"headerText"
+			_subheaderText =	"subheaderText"
+			_headerIconType =	"headerIconType"
+			_data =				"{ camouflageId: _id, fakeColorScheme: _fakeColorScheme }"
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "_showIsExchangeable && !isExchangeable"))
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_showIsExchangeable && !isExchangeable")
+				(args
+					_text = 'IDS_ALCHEMY_NOT_EXCHANGEABLE_TOOLTIP'
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "showAmountSection"))
+		)
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="showAmountSection"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="showAmountSection"
+				(controller $Instance renderer='TooltipSystemCounterLine'
+					(bind enabled "isAnyAmount || _amount > 0")
+					(args
+						_title =		"_showAmountInStorage ? 'IDS_IN_WAREHOUSE' : 'IDS_COUNT'"
+						_count =		"_showAmountInStorage ? exteriorsInStorage : _amount"
+						_isAutoWidth =	true
+					)
+				)
+
+				(controller $Instance renderer='TooltipSystemDescriptionText'
+					(bind enabled "_showAmountInStorage && !isAnyAmount")
+					(args
+						_descriptionText = 'IDS_OUT_OF_STOCK'
+					)
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isUnlinkableShown")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "isUnlinkableShown")
+				(args
+					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.LINKED"
+					_text =				'IDS_MSKIN_NOT_LINKED'
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "_isUnlinkedMSkin")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_isUnlinkedMSkin")
+				(args
+					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.INFINITE"
+					_text =				'IDS_PERMOFLAGE_AUTOREPLENISHMENT_AFTER_PURCHASE_INFO'
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "_hasAlternativeColors"))
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_hasAlternativeColors")
+				(args
+					_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.REPAINTED"
+					_text =				'IDS_ALTERNATIVE_COLOR_SCHEME'
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "toBool(_mouseInstruction)"))
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "toBool(_mouseInstruction)")
+				(args
+					_unifiedStatus =	"_mouseInstruction.unifiedStatus"
+					_text =				"_mouseInstruction.text"
 				)
 			)
 		)

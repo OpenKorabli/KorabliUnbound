@@ -157,6 +157,7 @@
 (def element BonusTagsTooltip (	_shipEntityId:number=null,
 								_snowflakeIndex:number=null,
 								_isInShipResearch:bool=false,
+								_isInPBS:bool=false,
 								_isReceived:bool=false,
 								_isShortHeader:bool=false,
 								_bonusTagId:number=null)
@@ -173,7 +174,7 @@
 
 		(var isDoubleExpBlockVisible:bool = "!_isInShipResearch && expMultiply > 1")
 	)
-	(style (width = 320px) (hitTest = false))
+	(style (width = 320px))
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
 	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
@@ -186,6 +187,7 @@
 					_bonusTagEntityId = "bonusTagIds[$index]"
 					_isReceived = "_isReceived"
 					_isShortHeader = "_isShortHeader"
+					_isInPBS = "_isInPBS"
 				)
 			)
 		)
@@ -233,23 +235,36 @@
 	)
 )
 
-(def element BonusTagTooltipItem (_itemsLength:number, _bonusTagEntityId:number, _isReceived:bool=false, _isShortHeader:bool=false)
+(def element BonusTagTooltipItem (	_itemsLength:number,
+									_bonusTagEntityId:number,
+									_isReceived:bool=false,
+									_isShortHeader:bool=false,
+									_isInPBS:bool=false)
 	(scope
 		(var bonusTagEntity:dhEntity = "getEntity(_bonusTagEntityId)")
 
 		(var bonusTagType:str = "bonusTagEntity.bonusTag.type ?: ''")
 		(var isSnowflake:bool = "bonusTagType == BONUS_TYPE_SNOWFLAKE")
 		(var bonusTagRewards:array = "bonusTagEntity.bonusTag.rewards ?: []")
+		(var hasRewards:bool = "bonusTagRewards.length > 0")
 		(var bonusTagsLeft:number = "bonusTagEntity.bonusTag.left ?: 0")
 		(var bonusTagBaseXpConditionAmount:number = "bonusTagEntity.bonusTag.threshold ?: 0")
 		(var isBottomDividerShown:bool = "_itemsLength > ($index + 1)")
 
 		
 		(var bonusTagSeasonEntity:dhEntity = "bonusTagType ? getPrimaryEntity(CC.bonusTagSeason, bonusTagType) : null")
-		(var bonusTagsFinishTime:number = "bonusTagSeasonEntity ? bonusTagSeasonEntity.bonusTagSeason.finishTime : 0" (event "bonusTagSeasonEntity.bonusTagSeason.evChanged"))
+		(var bonusTagSeasonComponent:dhComponent = "bonusTagSeasonEntity.bonusTagSeason")
+		(var bonusTagsFinishTime:number = "bonusTagSeasonComponent.finishTime ?: 0" (event "bonusTagSeasonComponent.evChanged"))
+		(var bonusSnowflakesForShips:number = "bonusTagSeasonComponent.bonusSnowflakesForShips ?: 0" (event "bonusTagSeasonComponent.evChanged"))
+		
+		(var receivedBonusSnowflakes:number = "bonusTagEntity.bonusTag.receivedBonusSnowflakes ?: 0")
+		(var bonusSnowflakesAmount:number = "_isInPBS ? receivedBonusSnowflakes : bonusSnowflakesForShips")
+		(var isBonusSnowflakesVisible:bool = "isSnowflake && bonusSnowflakesAmount > 0")
 		(var isExpirationDateVisible:bool = "!_isReceived && bonusTagsFinishTime")
 
 		(var hasMultipleBonusTags:bool = "bonusTagsLeft > 1")
+		(var headerText:str = "bonusTagType	? 'IDS_BONUSTAG_' + bonusTagType + '_HEADER' : ''")
+		(var isDescriptionVisible:bool = "!(_isInPBS && isSnowflake)")
 	)
 	(style (width = 100%))
 
@@ -261,8 +276,7 @@
 				_imageUrl = "'url:../service_kit/bonus_tags/bonus_' + bonusTagType + '_big.png'"
 				_imageWidth = 80px
 				_imageHeight = 80px
-				_headerText = "bonusTagType	? tr(toUpper('IDS_BONUSTAG_' + bonusTagType + '_HEADER'))
-											: ''"
+				_headerText = "headerText"
 				_subheaderText = 'IDS_BONUSTAG_SUBHEADER'
 				_headerIconType = "SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.WITH_AMOUNT"
 			)
@@ -270,7 +284,7 @@
 		(controller $Instance renderer='TooltipSystemHeaderSubheaderText'
 			(bind enabled "_isShortHeader")
 			(args
-				_headerText = 'IDS_SNOWFLAKES_COMMON_TITLE'
+				_headerText = "headerText"
 			)
 		)
 	)
@@ -323,27 +337,8 @@
 		(controller $Instance renderer='TooltipSystemDueDateStatusLine'
 			(bind enabled "isExpirationDateVisible")
 			(args
-				_dueDateTimeStamp = "bonusTagSeasonEntity.bonusTagSeason.finishTime"
+				_dueDateTimeStamp = "bonusTagsFinishTime"
 				_substTextIDS = 'IDS_BONUS_TAG_EXPIRATION_DATE'
-			)
-		)
-	)
-
-	(element TooltipSystemHorizontalDivider)
-
-	(element TOOLTIP_SYSTEM_ELEMENTS_GROUP
-		(element TOOLTIP_SYSTEM_GROUP_ELEMENT
-			(element TooltipSystemDescriptionText
-				_descriptionText = "subst(
-					'IDS_SUBST_BONUSTAG_CONDITIONS_DESCRIPTION',
-					[],
-					{_baseExpCount:  toString(bonusTagBaseXpConditionAmount)}
-				)"
-			)
-		)
-		(element TOOLTIP_SYSTEM_GROUP_ELEMENT
-			(element TooltipSystemDescriptionText
-				_descriptionText = 'IDS_TOOLTIP_BATTLE_BONUS_ONCE_DESCRIPTION'
 			)
 		)
 	)
@@ -351,13 +346,40 @@
 	(block
 		(style (width = 100%))
 		(controller $Instance renderer='TooltipSystemHorizontalDivider'
-			(bind enabled "bonusTagRewards.length > 0")
+			(bind enabled "hasRewards")
+		)
+	)
+
+	(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="hasRewards"
+		(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+			(element TooltipSystemDescriptionText
+				_descriptionText = "subst(
+					'IDS_SUBST_BONUSTAG_CONDITION_ONE_DESCRIPTION',
+					[],
+					{_baseExpCount:  toString(bonusTagBaseXpConditionAmount)}
+				)"
+			)
+		)
+		(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isDescriptionVisible"
+			(controller $Instance renderer='TooltipSystemDescriptionText'
+				(bind enabled "isDescriptionVisible")
+				(args
+					_descriptionText = 'IDS_TOOLTIP_BATTLE_BONUS_ONCE_DESCRIPTION'
+				)
+			)
+		)
+	)
+
+	(block
+		(style (width = 100%))
+		(controller $Instance renderer='TooltipSystemHorizontalDivider'
+			(bind enabled "hasRewards")
 		)
 	)
 	(block
 		(style (width = 100%))
 		(controller $Instance renderer='TooltipSystemDHRewardsList'
-			(bind enabled "bonusTagRewards.length > 0")
+			(bind enabled "hasRewards")
 			(args
  				_rewards = "bonusTagRewards"
  				_isSnowflake = "isSnowflake"
@@ -367,9 +389,42 @@
 	)
 	(block
 		(style (width = 100%))
+		(controller $Instance renderer='BonusSnowflakesTooltipSection'
+			(bind enabled "isBonusSnowflakesVisible")
+			(args
+				_amount = "bonusSnowflakesAmount"
+				_baseExpCount = "bonusTagBaseXpConditionAmount"
+			)
+		)
+	)
+	(block
+		(style (width = 100%))
 		(controller $Instance renderer='TooltipSystemHorizontalDivider'
 			(bind enabled "isBottomDividerShown")
 		)
+	)
+)
+
+(def element BonusSnowflakesTooltipSection (_amount:number, _baseExpCount:number)
+	(style (width = 100%))
+
+	(element TooltipSystemHorizontalDivider)
+	(element TooltipSystemDescriptionText
+		_descriptionText = "subst(
+			'IDS_SUBST_BONUSTAG_CONDITION_TWO_DESCRIPTION',
+			[],
+			{_baseExpCount:  toString(_baseExpCount)}
+		)"
+	)
+	(element TooltipSystemHorizontalDivider)
+	(element RewardContainerTooltipItem
+		_reward = "{
+			id: 'snowflake',
+			amount: _amount,
+			type: 'Resource',
+			subtype: 'snowflake',
+			params: {}
+		}"
 	)
 )
 

@@ -1,8 +1,4 @@
-(def constant SHIP_STATE_ITEM_ANIMATION_OFFSET 6px)
 (def constant INVALID_OBSERVED_AVATAR_ID -2)
-
-(def constant BAR_IMAGE_WIDTH 186px)
-(def constant BAR_IMAGE_HEIGHT 48px)
 
 (def constant HEALTH_ANI_DELAY 0.6)
 (def constant HEALTH_ANI_MIN 0.3)
@@ -443,51 +439,6 @@
 	)
 )
 
-(def element SimpleShipStateItem (	_distanceBetweenNodes:number,
-									_damageFlag:number,
-									_itemNamePrefix:str,
-									_itemIcon:str,
-									_leftOffset:number = 0px,
-									_topOffset:number = 0px)
-	(scope
-		(var initialNodePos:number = "1.0 - _distanceBetweenNodes / 2")
-		(var nodePos:number = "initialNodePos - _distanceBetweenNodes * $index")
-
-		(var enabled:bool = "(_damageFlag & (1 << $index)) != 0")
-	)
-
-	(bind name "_itemNamePrefix + ($index + 1)")
-
-	(style
-		(position = "absolute")
-		(top = "enabled ? _topOffset : _topOffset + SHIP_STATE_ITEM_ANIMATION_OFFSET")
-		(width = 27px)
-		(height = 27px)
-		(marginLeft = "_leftOffset")
-
-		(bind left "100% * nodePos")
-		(bind backgroundImage "_itemIcon")
-	)
-
-	(visible = "enabled")
-	(alpha = "enabled")
-
-	(controller $Animation
-		(bindcall play
-			duration = 0.3
-			from = "{ visible: false, alpha: 0, top: _topOffset + SHIP_STATE_ITEM_ANIMATION_OFFSET }"
-			to = "{ visible: true, alpha: 1, top: _topOffset }"
-			(bind enabled "enabled")
-		)
-		(bindcall play
-			duration = 0.3
-			from = "{ visible: true }"
-			to = "{ visible: false, alpha: 0 } "
-			(bind enabled "!enabled")
-		)
-	)
-)
-
 
 
 (def element NewShipHealthContainer (_entityId:number, _isSelfObserved:bool, _shipInfo:gfx)
@@ -502,6 +453,7 @@
 		(var isAlive:bool = "healthComponent != null ? healthComponent.isAlive : false" (event "healthComponent.evIsAliveChanged"))
 		(var shipInfo:gfx = "_shipInfo")
 		(var masteryRank:number = "entity.avatar.masteryRank")
+		(var masteryTier:number = "entity.avatar.masteryTier")
 
 		(var battleInfoComponent:dhComponent = "getSingleComponent(CC.battleInfo)")
 		(var battleType:str = "battleInfoComponent.battleType")
@@ -571,6 +523,7 @@
 				(bind enabled "isShipMasteryVisible")
 				(args
 					_rank = "masteryRank"
+					_tier = "masteryTier"
 				)
 			)
 		)
@@ -589,8 +542,13 @@
 		(var entity:dhEntity = "getEntity(_entityId)")
 		(var shieldComponent:dhComponent = "entity.shield")
 		(var healthComponent:dhComponent = "entity.health")
-		(var shieldMaxHealth:number = "shieldComponent ? shieldComponent.shieldMaxHealth : 0" (event "shieldComponent.evShieldMaxHealthChanged"))
+
 		(var isAlive:bool = "healthComponent.isAlive" (event "healthComponent.evIsAliveChanged"))
+
+		(var shieldHealth:number = 		"shieldComponent.shieldHealth ?: 0" 	(event "shieldComponent.evShieldHealthChanged"))
+		(var shieldMaxHealth:number = 	"shieldComponent.shieldMaxHealth ?: 0" 	(event "shieldComponent.evShieldMaxHealthChanged"))
+		(var shieldHealthDelta:number = "shieldComponent.shieldDelta ?: 0" 		(event "shieldComponent.evShieldHealthChanged")
+																				(event "shieldComponent.evShieldMaxHealthChanged"))
 	)
 
 	(bind visible "isAlive && shieldMaxHealth")
@@ -599,17 +557,31 @@
 		(width = "NEW_BAR_IMAGE_WIDTH")
 		(height = "NEW_BAR_IMAGE_HEIGHT - 4")
 		(align = "center|middle")
+		(backgroundImage = 'img://gui/battle_hud/own_ship_health/shield_bar_border.png')
+		(padding = 1px)
 	)
 
 	(block
-		(class $Fullsize)
-		(style
-			(align = "center|middle")
-			(backgroundImage = 'img://gui/battle_hud/own_ship_health/shield_bar_border.png')
+		(class $FullsizeAbsolute)
+		(element EventBarFX
+			_currentValue = "shieldHealth"
+			_maxValue = "shieldMaxHealth"
+			_deltaValue = "shieldHealthDelta"
+			_colorForRegen = "C_HEALTH_POSITIVE_REGEN_FOR_SHIELD"
 		)
+	)
 
-		(element NewShieldHealthBarValue _entity="entity")
-
+	(block
+		(class $FullsizeAbsolute)
+		(element EventBarValue
+			_currentValue = "shieldHealth"
+			_maxValue = "shieldMaxHealth"
+			_deltaValue = "shieldHealthDelta"
+			_isAlive = "isAlive"
+			_maxBarWidth = "NEW_BAR_IMAGE_WIDTH-XXS"
+			_barColor = "C_ENERGY_SHIELD_BAR"
+			_isForcedFullBar = false
+		)
 	)
 )
 
@@ -621,7 +593,6 @@
 		(var entity:gfx = "$datahub.getEntity(entityId)")
 		(var healthComponent:gfx = "entity.health")
 		(var maxHealth:number = "healthComponent.max" (event "healthComponent.evMaxChanged"))
-		(var shieldMaxHealth:number = "healthComponent.shieldMaxHealth" (event "healthComponent.evShieldMaxHealthChanged"))
 		(var isAlive:bool = "healthComponent.isAlive" (event "healthComponent.evIsAliveChanged"))
 	)
 
@@ -639,6 +610,10 @@
 			(backgroundImage = 'img://gui/battle_hud/own_ship_health/health_bar_border.png')
 		)
 
+		(element NewHealthBarLimitRegen _entityId="entityId" _maxHealth="maxHealth"
+			(bind visible "isAlive")
+		)
+
 		(element NewHealthBarRegen _entity="entity" _maxHealth="maxHealth"
 			(bind visible "isAlive")
 		)
@@ -653,6 +628,50 @@
 
 		(element ShipStatesBar _healthComponent="healthComponent"
 			(bind visible "isAlive")
+		)
+	)
+)
+
+(def element NewHealthBarLimitRegen(_entityId:number, _maxHealth:number)
+	(scope
+		(var entity:dhEntity = "getEntity(_entityId)")
+		(var regenComponent:dhComponent = "entity.regeneration")
+		(var healthComponent:dhComponent = "entity.health")
+
+		(var regenHpLimit:number = "regenComponent.limit ?: 0" (event "regenComponent.evChanged"))
+		(var isLimitVisible:bool = "regenComponent.isLimitVisible" (event "regenComponent.evChanged"))
+		(var currentHealth:number = "healthComponent.value ?: 0" (event "healthComponent.evValueChanged"))
+		(var maxHealth:number = "healthComponent.max ?: 0" (event "healthComponent.evMaxChanged"))
+
+		(var regenLimitValue:number = "currentHealth + regenHpLimit > maxHealth ? maxHealth : currentHealth + regenHpLimit")
+		(var resultLimitWidth:number = "min(regenLimitValue / _maxHealth, 1) * 100")
+		(var currentLimitWidth:number = "resultLimitWidth ?: 0" watch=false)
+
+		(var cameraComponent:dhComponent = "getSingleComponent(CC.camera)")
+		(var isAltVision:bool = "cameraComponent.altVision" (event "cameraComponent.evAltVisionChanged"))
+
+		(controller $Animation
+			(bindcall play
+				duration = "HEALTH_ANI_MIN"
+				action = "killAll"
+				watch = false
+				easing = "Easing.quad_in"
+				from = "{ currentLimitWidth: currentLimitWidth }"
+				to = "{ currentLimitWidth: resultLimitWidth }"
+				(bind trigger "resultLimitWidth")
+			)
+		)
+	)
+
+	(class $FullsizeAbsolute)
+	(style (padding = "NEW_BAR_IMAGE_BORDER_WIDTH"))
+
+	(block
+		(bind visible "isLimitVisible && isAltVision")
+		(style
+	  		(height = 100%)
+			(bind width "toPercent(currentLimitWidth)")
+			(backgroundColor = "C_HEALTH_LIMIT_REGEN")
 		)
 	)
 )
@@ -767,50 +786,74 @@
 	)
 )
 
-(def element NewShieldHealthBarValue (_entity:dhEntity)
+(def element EventBarFX (	_currentValue:number,
+							_maxValue:number,
+							_deltaValue:number,
+							_borderRadius:number=0,
+							_colorForRegen:number="C_HEALTH_POSITIVE_REGEN_FOR_RED_HP")
 	(scope
-		(var shieldComponent:dhComponent = "_entity.shield")
-		(var shieldMaxHealth:number = "shieldComponent ? shieldComponent.shieldMaxHealth : 1" (event "shieldComponent.evShieldMaxHealthChanged"))
-		(var shieldHealth:number = "shieldComponent ? shieldComponent.shieldHealth : 1" (event "shieldComponent.evShieldHealthChanged"))
-		(var shieldPercent:number = "shieldHealth / max(shieldMaxHealth, 1)")
-		(var shieldDelta:number = "shieldComponent.shieldDelta" (event "shieldComponent.evShieldHealthChanged"))
+		(event evStartFXAnimation)
 
-		(var resultWidth:number = "100% * shieldPercent")
+		(var percentValue:number = "_maxValue > 0 && _currentValue > 0 ? _currentValue / _maxValue : 0")
+		(var resultWidth:number = "100% * percentValue")
 		(var currentWidth:number = "resultWidth" watch=false)
 
 		(controller $Animation
 			(bindcall play
-				delay = "shieldDelta >= 0 ? HEALTH_ANI_DELAY : 0"
-				duration = "shieldDelta >= 0 ? HEALTH_ANI_MAX : HEALTH_ANI_MIN"
-				action = "killAll"
+				delay = "_deltaValue >= 0 ? 0 : HEALTH_ANI_DELAY"
+
+				duration = "_deltaValue >= 0 ? HEALTH_ANI_DELAY
+											 : max( abs(_deltaValue/_maxValue) * 10, HEALTH_ANI_MIN )"
 				watch = false
 				easing = "Easing.quad_in"
-				from = "{ currentWidth: currentWidth }"
+				action = "killAndContinue"
 				to = "{ currentWidth: resultWidth }"
-				(event "shieldComponent.evShieldHealthChanged")
-				(event "shieldComponent.evShieldMaxHealthChanged")
+				(event "evStartFXAnimation")
 			)
 		)
 	)
 
+	(dispatch evStartFXAnimation (bind enabled "_maxValue > 0") (bind trigger "resultWidth")) 
+	(dispatch evStartFXAnimation (bind enabled "_maxValue > 0") (bind trigger "_deltaValue")) 
+
 	(style
-		(position = "absolute")
-		(left = "NEW_BAR_IMAGE_WIDTH_HALF")
-		(top = 1px)
-		(marginLeft = -50%)
-		(backgroundSize = "autosize")
-		(backgroundImage = 'img://gui/battle_hud/own_ship_health/shield_bar.png')
+		(height = 100%)
+		(borderRadius = "_borderRadius")
+		(bind width "currentWidth")
+		(bind backgroundColor "_deltaValue >= 0 ? _colorForRegen : SC.Ui_styles.SERVICE_COLORS.WHITE")
+	)
+)
+
+(def element EventBarValue (	_currentValue:number,
+								_maxValue:number,
+								_deltaValue:number,
+								_isAlive:bool,
+								_maxBarWidth:number,
+								_isForcedFullBar:bool, 
+								_borderRadius:number=0,
+								_barColor:number="C_HB_BAR")
+	(scope
+		(var barWidth:number = "_isForcedFullBar 								? _maxBarWidth :
+							   	_isAlive && _currentValue > 0 && _maxValue > 0 	?  round(_currentValue / _maxValue * _maxBarWidth)
+																				: 0")
+	)
+	(style
+		(height = 100%)
+		(width = "barWidth")
+		(borderRadius = "_borderRadius")
+		(backgroundColor = "_barColor")
 	)
 
-	(block
-		(class $FullsizeAbsolute)
-		(style
-			(backgroundColor = "NO_COLOR")
-			(bind width "currentWidth")
+	(controller $Animation
+		(bindcall play
+			delay = 	"_deltaValue >= 0 ? HEALTH_ANI_DELAY 	: 0"
+			duration = 	"_deltaValue >= 0 ? HEALTH_ANI_MAX 		: HEALTH_ANI_MIN"
+
+			to = "{ width: barWidth }"
+			action = "killAndContinue"
+			watch = false
+			(bind trigger "barWidth")
+			(bind trigger "_deltaValue") 
 		)
-		(isMask = true)
 	)
-
-	(bind colorTransform "SHIP_HP_TRANSFORM_COLORS.SHIELD")
-
 )

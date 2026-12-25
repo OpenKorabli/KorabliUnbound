@@ -34,7 +34,7 @@
 
 
 
-(def element CrewAbilitiesMatrix (_crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool=false)
+(def element CrewAbilitiesMatrix (_crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool = false, _isInCompare:bool = false)
 	(scope
 		(struct crew =	PULL_CREW(_crewId = "_crewId"))
 
@@ -81,6 +81,7 @@
 					_crewId =					"_crewId"
 					_selectedShipClass =		"_selectedShipClass"
 					_isCrewInfoModalWindow =	"_isCrewInfoModalWindow"
+					_isInCompare =				"_isInCompare"
 				)
 			)
 		)
@@ -151,11 +152,13 @@
 	)
 )
 
-(def element CrewSkillsCategory (_categoryKey:str, _crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool=false)
+(def element CrewSkillsCategory (_categoryKey:str, _crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool = false, _isInCompare:bool = false)
 	(scope
 		(struct crew =	PULL_CREW(_crewId = "_crewId"))
 
-		(var skillMatrixPK:str =				"_selectedShipClass + '_' + crew.component.skillMatrixId" (event "crew.component.evSkillMatrixIdChanged"))
+		(var matrixPostfix:number = 			"_isInCompare	? SC.Ui_common.CREW_SKILL_CONSTANT.DEFAULT_SKILL_MATRIX_ID_POSTFIX
+																: crew.component.skillMatrixId" (event "crew.component.evSkillMatrixIdChanged"))
+		(var skillMatrixPK:str =				"_selectedShipClass + '_' + toString(matrixPostfix)")
 		(var skillMatrixComponent:dhComponent =	"getPrimaryComponent(CC.skillMatrix, skillMatrixPK)")
 		(var skillsMatrixDict:dict =			"skillMatrixComponent.matrix" (event "skillMatrixComponent.evChanged"))
 
@@ -170,11 +173,12 @@
 			_crewId =					"_crewId"
 			_selectedShipClass =		"_selectedShipClass"
 			_isCrewInfoModalWindow =	"_isCrewInfoModalWindow"
+			_isInCompare =				"_isInCompare"
 		)
 	)
 )
 
-(def element CrewSkillsGroupByTier (_skillsGroupByTier:array, _crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool=false)
+(def element CrewSkillsGroupByTier (_skillsGroupByTier:array, _crewId:number, _selectedShipClass:str, _isCrewInfoModalWindow:bool=false, _isInCompare:bool = false)
 	(scope
 		(var skillItemRenderer:str = "_isCrewInfoModalWindow ? 'CrewSkillTreeSlotItem' : 'CrewSkillTreeItem'")
 	)
@@ -188,11 +192,12 @@
 			_entityId =				"_skillsGroupByTier[$index]"
 			_crewId =				"_crewId"
 			_selectedShipClass =	"_selectedShipClass"
+			_isInCompare =			"_isInCompare"
 		)
 	)
 )
 
-(def element CrewSkillTreeItem (_entityId:number, _crewId:number, _selectedShipClass:str)
+(def element CrewSkillTreeItem (_entityId:number, _crewId:number, _selectedShipClass:str, _isInCompare:bool = false)
 	(scope
 		(struct mouseHandler = MOUSE_HANDLER())
 
@@ -228,7 +233,10 @@
 		(var isEnoughPoints:bool =					"crewMaxSkillPoints >= (learnedSkillsPrice + selectedSkillsLearnPrice + tier)")
 		(var isRecommendedSkillIconVisible:bool =	"isRecommended && !isCrewPenaltiesActive")
 
-		(var isClickable:bool =	"!permissions.isDisabledLearnSkills && !isCrewPenaltiesActive && ((isUnlockedTier && isEnoughPoints && !crewSkill.isLearned) || isSelected)")
+		(var isEnoughPointsForCompare:bool =	"selectedSkillsLearnPrice + tier <= SC.Common.SKILL_POINTS.MAX_FREE_SKILL_POINTS")
+		(var isInCompareSelectable:bool = 		"_isInCompare && isUnlockedTier && (isSelected || isEnoughPointsForCompare)")
+
+		(var isClickable:bool =	"isInCompareSelectable || !permissions.isDisabledLearnSkills && !isCrewPenaltiesActive && ((isUnlockedTier && isEnoughPoints && !crewSkill.isLearned) || isSelected)")
 
 		(var crewSkillRenderer:str = "_entityId == EMPTY_CREW_SKILL_ID ? 'CrewFileSkillEmptyItem' : 'CrewSkillIconView'")
 
@@ -297,7 +305,7 @@
 	(element ControlBackground
 		_mouseDown = "mouseHandler.mouseDown"
 		_mouseOver = "mouseHandler.rollOver"
-		_selected = "isSelected"
+		_isSelected = "isSelected && !_isInCompare"
 		_isSelectedStateInteractive = true
 	)
 
@@ -312,7 +320,7 @@
 			(bind renderer "crewSkillRenderer")
 			(args
 				_name =			"name"
-				_isLearned =	"crewSkill.isLearned"
+				_isLearned =	"crewSkill.isLearned || _isInCompare && isSelected"
 			)
 		)
 
@@ -383,7 +391,8 @@
 			(macro STRUCT_CLICK_HANDLER
 				_mouseHandler = "mouseHandler"
 				_methods = "[{	type: 'inputMapping.onAction',
-								name: SC.Ui_methods.CREW_METHODS.SELECT_SKILL,
+								name: _isInCompare	? SC.Ui_methods.CREW_METHODS.SELECT_SKILL_FOR_COMPARE
+													: SC.Ui_methods.CREW_METHODS.SELECT_SKILL,
 								args: {	crewParamsId:		crewParamsId,
 										crewID:				_crewId,
 										skillType:			skillType,

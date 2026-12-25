@@ -1,11 +1,8 @@
-(def constant LEAGUE_CHANGE_BG_THRESHOLD 4)
-(def constant MAX_RANK_TO_DISPLAY 10000)
-(def constant RANKS_COUNT_IN_EACH_LEAGUE 20)
-(def constant RESET_TASKS_TYPE_ALL 0)
-(def constant RESET_TASKS_TYPE_SINGLE 1)
 (def constant TOP_LEAGUE 6)
-(def constant LEAGUE_ICON_SIZE 200px)
-(def constant MASTERY_PROGRESS_WIDTH 252px)
+(def constant LEAGUE_ICON_SIZE "{
+	SC.Ui_styles.SIZE.SMALL: 156px,
+	SC.Ui_styles.SIZE.MEDIUM: 200px
+}")
 (def constant MASTERY_EMBLEM_CT_WHITE {
 	redMultiplier: 1,
 	greenMultiplier: 1,
@@ -16,6 +13,12 @@
 	blueOffset: 200,
 	alphaOffset: 0,
 })
+(def constant SHIP_MASTERY_TASK_CARD_SIZE {
+	WIDTH: 344px,
+	HEIGHT: 124px
+})
+
+(def constant MASTERY_TIER_TO_PERCENTS [65, 85, 95, 99])
 
 (def struct PROGRESS_COUNT (_pointsForNextRank:number, _points:number, _pointsForCurrentRank:number)
 	(var pointsTillNextRank:number = "max(0, _pointsForNextRank - _points)")
@@ -25,24 +28,27 @@
 )
 
 (def struct LEAGUE_COUNT (_rank:number = 0)
-	(var value:number = "_rank > 0 ? floor(_rank / RANKS_COUNT_IN_EACH_LEAGUE) + 1 : 0")
+	(var value:number = "_rank > 0 ? floor(_rank / SC.Common.SHIP_MASTERY_CONSTANTS.RANKS_COUNT_IN_EACH_LEAGUE) + 1 : 0")
 )
 
 (def css $MasteryAnimationStyle ()
 	(hitTest = false)
 	(position = "absolute")
-	(width = "LEAGUE_ICON_SIZE")
-	(height = "LEAGUE_ICON_SIZE")
+	(width = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
+	(height = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
 )
 
 (def element ShipMasteryMainInset ()
 	(scope
 		(macro PULL_SHIP_ID)
-		(var shipInfo:dhComponent = "getPrimaryComponent(CC.ship, viewedShipId)")
 
-		(var shipMasteryEntity:dhEntity = "getPrimaryEntity(CC.shipMastery, playerShipId)")
-		(var status:number = "shipMasteryEntity.shipMastery.status ?: 0" (event "shipMasteryEntity.shipMastery.evStatusChanged"))
-		(var isMaxRank:bool = "status == SC.Common.SHIP_MASTERY_STATUSES.MAX_RANK_REACHED")
+		(var shipMasteryComponent:dhComponent = "getPrimaryComponent(CC.shipMastery, playerShipId)")
+		(var rank:number = "shipMasteryComponent.rank ?: 0" (event "shipMasteryComponent.evRankChanged"))
+		(var isMaxRank:bool = "rank == SC.Common.SHIP_MASTERY_CONSTANTS.MAX_RANK")
+
+		(struct stageSize = STAGE_SIZE())
+		(struct carouselAreaHeightPref = GET_PREF_NUMBER(_option = "'ui.carousel.carouselAreaHeight'"))
+		(var spaceForWidgetHeight:number = "stageSize.height - carouselAreaHeightPref.value - DOCK_HEADER_HEIGHT - XL")
 	)
 
 	(macro SOUND_DOCK_INSET_HANDLER "SC.Ui_windows.ROUTE.SHIP_MASTERY")
@@ -72,32 +78,229 @@
 	(block
 		(style
 			(position = "absolute")
+			(width = { 1280:352px, 1920:360px })
 			(top = "{ 720:SXS, 1080:L }")
 			(left = "{ 1280:SXS, 1920:L }")
+			(vgap = "XS")
+			(bind height "{ 720: spaceForWidgetHeight, 1080: spaceForWidgetHeight - 24px }")
 		)
-		(controller $Instance renderer='ShipMasteryTrials'
-			(bind enabled "!isMaxRank && shipMasteryEntity")
-			(args
-				_playerShipId = "playerShipId"
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='ShipMasteryRatingTierInfo'
+				(bind enabled "shipMasteryComponent")
+				(args
+					_playerShipId = "playerShipId"
+				)
+			)
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(maxHeight = 100%)
+			)
+			(controller $Instance renderer='ShipMasteryTrials'
+				(bind enabled "!isMaxRank && shipMasteryComponent")
+				(args
+					_playerShipId = "playerShipId"
+				)
 			)
 		)
 	)
 
 	(block
 		(class $MiddleAlignedAbsolutely)
-		(style (bind top "shipMasteryEntity ? {720:-46px, 1080:-L} : {720:XLM, 1080:94px}"))
+		(style (bind top "shipMasteryComponent ? {720:-46px, 1080:-L} : {720:XLM, 1080:94px}"))
 
 		(controller $Instance renderer='ShipMasteryProgress'
-			(bind enabled "shipMasteryEntity")
+			(bind enabled "shipMasteryComponent")
 			(args
 				_playerShipId = "playerShipId"
 			)
 		)
 
 		(controller $Instance renderer='DockTabWarningPlug'
-			(bind enabled "!shipMasteryEntity")
+			(bind enabled "!shipMasteryComponent")
 			(args
 				_text = 'IDS_SHIPS_MASTERY_SELECT_SHIP'
+			)
+		)
+	)
+)
+
+(def element ShipMasteryRatingTierInfo (_playerShipId:number = 0)
+	(scope
+		(var shipMasteryComponent:dhComponent = "getPrimaryComponent(CC.shipMastery, _playerShipId)")
+
+		(var battles:number = "shipMasteryComponent.battles" (event "shipMasteryComponent.evBattlesChanged"))
+		(var isMinBattlesAmountReached:bool = "battles >= SC.Common.SHIP_MASTERY_CONSTANTS.MIN_BATTLE_COUNT_FOR_TIER")
+
+		(var tier:number = "shipMasteryComponent.tier" (event "shipMasteryComponent.evTierChanged"))
+		(var isMaxTier:bool = "tier == SC.Common.SHIP_MASTERY_CONSTANTS.MAX_TIER")
+		(var achievedTierPercent:number = "tier ? MASTERY_TIER_TO_PERCENTS[tier - 1] : 0")
+		(var nextTierPercent:number = "!isMaxTier ? MASTERY_TIER_TO_PERCENTS[tier] : 0")
+
+		(var substBattlesIDS:str = "isMinBattlesAmountReached ? 'IDS_SHIP_MASTERY_TIER_READY_DROPDOWN_DESCRIPTION' : 'IDS_SHIP_MASTERY_TIER_CALCULATING_DROPDOWN_DESCRIPTION'")
+		(var descriptionText:str = "isMaxTier	? 'IDS_SHIP_MASTERY_MAX_TIER_REACHED'
+												: subst(substBattlesIDS, [], { _battles: SC.Common.SHIP_MASTERY_CONSTANTS.MIN_BATTLE_COUNT_FOR_TIER})")
+
+		(struct mouseHandler = MOUSE_HANDLER())
+		(struct isShipMasteryTierInfoExpanded = GET_PREF_BOOL(_option="'ui.isShipMasteryTierInfoExpanded'"))
+	)
+	(style (width = 100%))
+
+	(block
+		(class $FullsizeAbsolute)
+		(element MasteryWidgetBackground)
+	)
+
+	(block
+		(style
+			(width = 100%)
+			(backgroundColor = "NO_COLOR")
+		)
+
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandler"
+		)
+		(macro STRUCT_SOUND_HANDLER
+			_mouseHandler = "mouseHandler"
+			_soundSet = "'dropdown'"
+		)
+
+		(bindcall externalCall 'direct.action' "['option.set', [ 'ui.isShipMasteryTierInfoExpanded', !isShipMasteryTierInfoExpanded.value]]" init=false watch=false on='leftClick')
+
+		(hblock
+			(class $Fullsize)
+			(style
+				(hitTest = false)
+				(align = "middle")
+				(width = 100%)
+				(height = "TTX_EXPAND_CONTAINER_HEADER_HEIGHT")
+				(paddingLeft = "M")
+				(paddingRight = "S")
+			)
+
+			(tf
+				(class $TextDefaultBold18NM)
+				(style
+					(width = 100%)
+					(alpha = "TA")
+				)
+				(text = 'IDS_SHIP_MASTERY_TIER_DROPDOWN_HEADER')
+			)
+
+			(element ButtonExpand
+				_expanded = "isShipMasteryTierInfoExpanded.value"
+				_isInOverState = "mouseHandler.rollOver"
+				_isInDownState = "mouseHandler.mouseDown"
+			)
+		)
+	)
+
+	(element DEFAULT_EXPAND_CONTAINER _isExpanded="isShipMasteryTierInfoExpanded.value"
+		(style (width = 100%))
+
+		(element HorizontalDividerTwoPx)
+
+		(block
+			(style
+				(width = 100%)
+				(padding = "M")
+				(vgap = "M")
+			)
+
+			(tf
+				(class $TextDefaultNM)
+				(style
+					(width = 100%)
+					(alpha = "TA")
+				)
+				(bind text "descriptionText")
+			)
+
+			(block
+				(style (width = 100%))
+
+				(controller $Instance renderer='ProgressBarBlock'
+					(bind enabled "!isMinBattlesAmountReached")
+					(args
+						_title =		'IDS_SHIP_MASTERY_TIER_BATTLE_COUNT_TITLE'
+						_currentValue =	"battles"
+						_maxValue =		"SC.Common.SHIP_MASTERY_CONSTANTS.MIN_BATTLE_COUNT_FOR_TIER"
+						_barColor =		"SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+					)
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='HorizontalDividerTwoPx' (bind enabled "!isMaxTier"))
+		)
+
+		(block
+			(bind visible "!isMaxTier")
+			(style
+				(width = 100%)
+				(padding = "M")
+			)
+
+			(tf
+				(bind visible "tier")
+				(class $TextDefaultNM)
+				(style
+					(marginBottom = "S")
+					(alpha = "TA")
+				)
+				(text = 'IDS_SHIP_MASTERY_CURRENT_RATING_TIER')
+			)
+
+			(tf
+				(bind visible "tier")
+				(class $TextDefaultBoldNM)
+				(style
+					(marginBottom = "M")
+					(alpha = "TA")
+				)
+				(bind text "subst('IDS_SHIP_MASTERY_STATUS_TIER_BETTER_THAN', [], {_percent: achievedTierPercent})")
+			)
+
+			(tf
+				(class $TextDefaultNM)
+				(style
+					(marginBottom = "S")
+					(alpha = "TA")
+				)
+				(text = 'IDS_SHIP_MASTERY_NEXT_RATING_TIER')
+			)
+
+			(block
+				(tf
+					(class $TextDefaultBoldNM)
+					(style (alpha = "TA"))
+					(bind text "subst('IDS_SHIP_MASTERY_STATUS_TIER_BETTER_THAN', [], {_percent: nextTierPercent})")
+				)
+
+				(block
+					(style
+						(position = "absolute")
+						(width = 100%)
+						(bottom = "-XS")
+					)
+
+					(element DottedLine)
+				)
+
+				(controller $Tooltip
+					(bind enabled "!isMaxTier")
+					(renderer = 'ShipMasteryLeagueNextTierTooltip')
+					(args
+						_playerShipId = "_playerShipId"
+					)
+					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+				)
 			)
 		)
 	)
@@ -106,46 +309,34 @@
 (def element ShipMasteryTrials (_playerShipId:number = 0)
 	(scope
 		(var shipMasteryComponent:dhComponent = "getPrimaryComponent(CC.shipMastery, _playerShipId)")
-		(var rank:number = "shipMasteryComponent.rank ?: 0" (event "shipMasteryComponent.evRankChanged"))
-		(var status:number = "shipMasteryComponent.status ?: 0" (event "shipMasteryComponent.evStatusChanged"))
-		(var conditionSetEntityID:number = "shipMasteryComponent.conditionSetEntityID ?: 0")
-		(var taskEntitiesIDs:array = "shipMasteryComponent.taskEntitiesIDs ?: []" (event "shipMasteryComponent.evTaskEntitiesIDsChanged"))
-		(var threshold:number = "shipMasteryComponent.closestFromAboveRankWithTasks ?: 0" (event "shipMasteryComponent.evClosestFromAboveRankWithTasksChanged"))
-		(var isRankInProgress:bool = "status == SC.Common.SHIP_MASTERY_STATUSES.RANK_IN_PROGRESS")
-		(var isTrialInProgress:bool = "status == SC.Common.SHIP_MASTERY_STATUSES.TASKS_IN_PROGRESS")
-		(var topStatusText:str = "isRankInProgress	? 'IDS_SHIP_MASTERY_TRIALS_TOP_STATUS_NO_ACTIVE_TRIALS_0'
-													: 'IDS_SHIP_MASTERY_TRIALS_TOP_STATUS_NO_ACTIVE_TRIALS_1'")
-		(var bottomStatusText:str = "isRankInProgress	? subst('IDS_SHIP_MASTERY_TRIALS_STATUS_1', [], {_threshold: threshold + 1})
-														: 'IDS_SHIP_MASTERY_TRIALS_STATUS_2'")
+		(var conditionSetEntityID:number = "shipMasteryComponent.conditionSetEntityID ?: SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+		(var dailyTaskIDs:array = "shipMasteryComponent.dailyTaskIDs ?: []" (event "shipMasteryComponent.evDailyTaskIDsChanged"))
 
 		(var conditionEntity:dhEntity = "getEntity(conditionSetEntityID)")
 		(var battleTypes:array = "conditionEntity.battleTypesView.viewList ?: []" (event "conditionEntity.battleTypesView.evBattleTypesViewChanged"))
 
-		(var shipOwnEntity:dhEntity = "getPrimaryEntity(CC.ownShip, _playerShipId)")
-		(var shipOwnComponent:dhComponent = "shipOwnEntity.ownShip")
-
-		(var isShipInBalancer:bool = "shipOwnComponent.lock == SC.Common.OWN_SHIP_LOCK.BALANCER" (event "shipOwnComponent.evUpdateLock"))
-		(var isShipReadyForBattle:bool = "shipOwnComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY" (event "shipOwnComponent.evUpdateLock"))
-
-		(var buttonHintTooltipStatus:dict = "	isShipInBalancer 			? 	{ 	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
-																					text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
-												isShipReadyForBattle		? 	{ 	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																					text: 'IDS_SHIP_MASTERY_TRIALS_TASKS_DIVISION_READY_BUTTON_HINT' }
-																			: 	{ 	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																					text: 'IDS_SHIP_MASTERY_TRIALS_TASKS_AVAILABLE_SOON_BUTTON_HINT' }")
-
 		(var isMaxBattleTypePerRow:bool = "battleTypes.length > 6")
 
-		(var isShipLocked:bool = "isShipReadyForBattle || isShipInBalancer")
+		(struct serverTime = SERVER_TIME())
+		(var shipMasteryCommon:dhComponent = "getSingleComponent(CC.shipMasteryCommon)")
+		(var dailyTasksRefreshAt:number = "shipMasteryCommon.dailyTasksRefreshAt ?: 0" (event "shipMasteryCommon.evDailyTasksRefreshAtChanged"))
+		(struct formatedTime = COUNTDOWN(_time = "dailyTasksRefreshAt" _serverTime = "serverTime.value" _format = "'HH:mm:ss'"))
 
-		(var resetButtonAllStatusText:str = "	isShipInBalancer		? 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' :
-												isShipReadyForBattle	? 'IDS_UNABLE_TO_SET_WHILE_READY_FOR_BATTLE'
-																		: null")
+		(struct activeTip =		PULL_ACTIVE_GUIDING_TIP())
+		(struct checkedTipId =	SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[ SC.Context_guiding_tip.TIP_TYPE.SHIP_MASTERY_ALL_TASKS ]"))
 	)
 
-	(style (width = 360px))
-	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+	(style
+		(width = 100%)
+		(maxHeight = 100%)
+	)
 
+	(block
+		(class $FullsizeAbsolute)
+		(element MasteryWidgetBackground)
+	)
+
+	
 	(hblock
 		(style
 			(width = 100%)
@@ -153,16 +344,23 @@
 			(paddingTop = "SXS")
 			(paddingBottom = "SXS")
 			(paddingRight = "S")
-			(align = "middle")
 		)
 
-		(tf
-			(class $TextDefaultBold18NM)
-			(style
-				(width = 100%)
-				(alpha = "TA")
+		(block
+			(style (width = 100%))
+			(tf
+				(class $TextDefaultBold18NM)
+				(style
+					(marginBottom = "SXS")
+					(alpha = "TA")
+				)
+				(text = 'IDS_SHIP_MASTERY_DAILY_TRIALS_TITLE')
 			)
-			(text = 'IDS_SHIP_MASTERY_TRIALS_TITLE')
+
+			(element StatusLine
+				_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.UPDATE"
+				_text = "subst('IDS_SHIP_MASTERY_DAILY_TRIALS_REFRESH_AT',	[],	{ _refreshAt: formatedTime.value })"
+			)
 		)
 
 		(element DefaultButton
@@ -174,8 +372,8 @@
 			_methods = "[
 				{
 					type: 'inputMapping.onRequest',
-					name: 'showEventRules',
-					args: { _rulesType: 'ship_mastery' }
+					name: 'openModalWindowShipMasteryRules',
+					args: { }
 				}
 			]"
 		)
@@ -183,118 +381,181 @@
 
 	(element HorizontalDividerTwoPx)
 
-	(block
+	(scrollArea
 		(style
 			(width = 100%)
-			(paddingTop = "SXS")
-			(paddingLeft = "M")
-			(paddingRight = "M")
-			(bind paddingBottom "!isTrialInProgress ? M : 0")
+			(maxHeight = 100%)
 		)
 
-		(tf
-			(bind visible "!isTrialInProgress")
-			(class $TextDefaultNM)
+		(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+			_wheelScrollAcceleration = "0.8"
+		)
+
+		(content
 			(style
-				(width = 100%)
-				(marginBottom = "SXS")
-				(alpha = "TA")
-			)
-			(bind text "topStatusText")
-		)
-
-		(block
-			(tf
-				(bind visible "isTrialInProgress")
-				(class $TextDefaultNM)
-				(style
-					(marginBottom = "S")
-					(alpha = "TA")
-				)
-				(text = 'IDS_SSE_TASK_RESTRICTIONS_COLON')
+				(paddingLeft = "{1280:XS, 1920:S}")
+				(paddingRight = "{1280:XS, 1920:S}")
 			)
 
+			
 			(block
 				(style
 					(width = 100%)
-					(bind flow "isMaxBattleTypePerRow ? vertical : horizontal")
-				)
-
-				(hblock
-					(style
-						(marginTop = "-XXS")
-						(marginRight = "XS")
-					)
-					(controller $Repeat renderer='TaskBattleTypeRestriction'
-						(bind count "battleTypes.length")
-						(args
-							_battleType = "battleTypes[$index].battleName"
-							_isPVEModifierApplied = "battleTypes[$index].hasPVEModifier"
-							_customIcon = "battleTypes[$index].customIconName"
-							_availabilityState = "battleTypes[$index].availabilityState"
-							_requiredLevel = "battleTypes[$index].requiredLevel"
-						)
-					)
-				)
-
-				(block
-					(bind visible "!isMaxBattleTypePerRow && isTrialInProgress")
-					(style
-						(height = 21px)
-						(marginRight = "SXS")
-					)
-					(controller $Instance renderer='VerticalDivider'
-						(bind enabled "!isMaxBattleTypePerRow && isTrialInProgress")
-					)
+					(paddingLeft = "{1280:SXS, 1920:S}")
+					(paddingTop = "SXS")
+					(paddingBottom = "SXS")
 				)
 
 				(tf
-					(bind visible "isTrialInProgress")
 					(class $TextDefaultNM)
 					(style
-						(alpha = "TC")
-						(bind marginTop "isMaxBattleTypePerRow ? 6px : XS")
+						(marginBottom = "S")
+						(alpha = "TA")
 					)
-					(text = 'IDS_SHIP_MASTERY_TRIALS_CONDITION')
+					(text = 'IDS_SSE_TASK_RESTRICTIONS_COLON')
+				)
+
+				(block
+					(style
+						(width = 100%)
+						(bind flow "isMaxBattleTypePerRow ? vertical : horizontal")
+					)
+
+					(hblock
+						(style
+							(marginTop = "-XXS")
+							(marginRight = "XS")
+						)
+						(controller $Repeat renderer='TaskBattleTypeRestriction'
+							(bind count "battleTypes.length")
+							(args
+								_battleType = "battleTypes[$index].battleName"
+								_isPVEModifierApplied = "battleTypes[$index].hasPVEModifier"
+								_customIcon = "battleTypes[$index].customIconName"
+								_availabilityState = "battleTypes[$index].availabilityState"
+								_requiredLevel = "battleTypes[$index].requiredLevel"
+							)
+						)
+					)
+
+					(block
+						(bind visible "!isMaxBattleTypePerRow")
+						(style
+							(height = 21px)
+							(marginRight = "SXS")
+						)
+						(controller $Instance renderer='VerticalDivider'
+							(bind enabled "!isMaxBattleTypePerRow")
+						)
+					)
+
+					(tf
+						(class $TextDefaultNM)
+						(style
+							(alpha = "TC")
+							(bind marginTop "isMaxBattleTypePerRow ? 6px : XS")
+						)
+						(text = 'IDS_SHIP_MASTERY_TRIALS_CONDITION')
+					)
 				)
 			)
-		)
 
-		(tf
-			(bind visible "!isTrialInProgress")
-			(class $TextDefaultNM)
-			(style
-				(width = 100%)
-				(alpha = "TA")
-				(leading = -1)
-				(styleSheet = "'h3{font-weight:bold}'")
-				(marginTop = "SXS")
+			
+			(block
+				(style (gap = "XS"))
+
+				(controller $Repeat renderer='ShipMasteryTask'
+					(bind items "dailyTaskIDs")
+					(args
+						_entityId = "$item"
+						_playerShipId = "_playerShipId"
+					)
+				)
 			)
-			(bind htmlText "bottomStatusText")
 		)
 	)
 
 	(block
-		(bind visible "isTrialInProgress")
 		(style
 			(width = 100%)
-			(paddingTop = "{720:S, 1080:SXS}")
 			(paddingLeft = "{1280:XS, 1920:S}")
 			(paddingRight = "{1280:XS, 1920:S}")
-			(paddingBottom = "{720:XS, 1080:S}")
+			(marginBottom = "{720:XS, 1080:S}")
+			(marginTop = "{720:XS, 1080:S}")
+			(align = "middle")
 		)
-		(block
-			(style
-				(width = 100%)
-				(gap = "XS")
+
+		(element DefaultButton
+			_label = 'IDS_SHIP_MASTERY_ALL_TASKS'
+			_width = 100%
+			_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+			_focusIndex = 1
+			_methods = "[
+				{
+					type: 'inputMapping.onRequest',
+					name: 'openModalWindowShipMasteryTasks',
+					args: { _playerShipId: _playerShipId }
+				}
+			]"
+		)
+
+		(controller $Instance renderer='GuidingTipHub'
+			(bind enabled "checkedTipId.value")
+			(args
+				_tipId =			"activeTip.tipId"
+				_tipPositioning =	"TIP_POSITION_RIGHT"
+				_pointerOffset =	-18px
+				_modalWindowName =	"SC.Ui_windows.WINDOWS.DOCK"
 			)
-			(controller $Repeat renderer='ShipMasteryTask'
-				(bind count "taskEntitiesIDs.length")
-				(args
-					_entityId = "taskEntitiesIDs[$index]"
-					_playerShipId = "_playerShipId"
-				)
+		)
+	)
+)
+
+(def element MasteryWidgetBackground ()
+	(scope
+		(struct highContrast = HIGH_CONTRAST_INFO())
+	)
+	(class $FullsizeAbsolute)
+
+	(block
+		(class $FullsizeAbsolute)
+
+		(element BlurMapRoundedWithContrastPanel
+			_roundSize = "SIZE.SMALL"
+		)
+	)
+
+	(block
+		(bind visible "!highContrast.isEnabled")
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
+			(borderRadius = "XS")
+			(alpha = 0.3)
+		)
+	)
+)
+
+(def element ShipMasteryTaskPerfElement (_entityId:number = 0, _playerShipId:number = 0)
+	(scope
+		(var isTaskEnabled:bool = false)
+
+		(controller $Animation		
+			(bindcall play
+				delay = "$index * 0.03"
+				duration = "0.001"
+				from	 = "{ isTaskEnabled: false }"
+				to		 = "{ isTaskEnabled: true }"
+				init	 = true
 			)
+		)
+	)
+
+	(controller $Instance renderer='ShipMasteryTask'
+		(bind enabled "isTaskEnabled")
+		(args
+			_entityId = "_entityId"
+			_playerShipId = "_playerShipId"
 		)
 	)
 )
@@ -310,9 +571,15 @@
 
 		(var sseConditionEntity:dhEntity = "getEntity(_entityId)")
 		(var taskID:number = "sseConditionEntity.shipMasteryTask.id")
+		(var rewardId:number = "sseConditionEntity.shipMasteryTask.rewardId")
+		(var isDaily:bool = "sseConditionEntity.shipMasteryTask.isDaily" (event "sseConditionEntity.shipMasteryTask.evIsDailyChanged"))
+		(var isDoneOnce:bool = "toBool(sseConditionEntity.shipMasteryTask.limit)" (event "sseConditionEntity.shipMasteryTask.evIsDailyChanged"))
 		(var isCompleted:bool = "sseConditionEntity.shipMasteryTask.isDone" (event "sseConditionEntity.shipMasteryTask.evIsDoneChanged"))
 		(var unifiedStatus:str = "isCompleted ? SC.Ui_styles.UNIFIED_STATUS.CHECK : SC.Ui_styles.UNIFIED_STATUS.DEFAULT")
-		(var statusText:str = "isCompleted ? 'IDS_TASK_COMPLETED' : 'IDS_TASK_NOT_DONE'")
+		(var statusText:str = "	isCompleted	? 'IDS_TASK_COMPLETED' :
+								isDaily		? 'IDS_TASK_NOT_DONE' :
+								isDoneOnce	? 'IDS_TASK_CAN_BE_DONE_ONCE'
+											: 'IDS_TASK_CAN_BE_DONE_MULTIPLE_TIMES'")
 
 		(var resetButtonStatusText:str = "	isShipInBalancer		? 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' :
 											isShipReadyForBattle	? 'IDS_UNABLE_TO_SET_WHILE_READY_FOR_BATTLE'
@@ -324,26 +591,45 @@
 	)
 
 	(style
-		(width = 100%)
-		(backgroundColor = 0x1AFFFFFF)
+		(width = "SHIP_MASTERY_TASK_CARD_SIZE.WIDTH")
+		(height = "SHIP_MASTERY_TASK_CARD_SIZE.HEIGHT")
+		(backgroundColor = 0x13FFFFFF)
 		(borderRadius = "XS")
 	)
 
 	(block
 		(style
-			(width = 100%)
-			(paddingTop = "{720:S, 1080:SXS}")
-			(paddingBottom = "{720:XS, 1080:S}")
-			(paddingLeft = "SXS")
-			(paddingRight = "SXS")
+			(hitTest = false)
+			(position = "absolute")
+			(right = 0px)
+			(bottom = 0px)
+			(width = 155px)
+			(height = 124px)
+			(backgroundSize = "cover")
+			(bind backgroundImage "isDaily ? 'url:../animations/spine/event_banners/reward_M.skel' : ''")
+			(bind alpha "isCompleted ? 0.15 : 0.35")
 		)
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundImage = 'url:../service_kit/frames/one_pixel_frame_rounded.png')
+			(scale9grid = 4)
+			(alpha = 0.12)
+		)
+	)
+
+	(block
+		(class $Fullsize)
+		(style (padding = "SXS"))
 
 		(block
 			(style
 				(width = 100%)
-				(minHeight = 41px)
-				(bind alpha "isCompleted ? 0.4 : 1")
+				(bind alpha "isCompleted ? 0.35 : 1")
 			)
+
 			(element SseTaskDescription
 				_sseEntityId = "_entityId"
 				_conditionId = "sseConditionEntity.id"
@@ -356,23 +642,16 @@
 
 		(hblock
 			(style
+				(position = "absolute")
+				(bottom = 0px)
 				(width = 100%)
-				(height = 24px)
-				(marginTop = "{720:XS, 1080:SXS}")
 				(align = "middle")
-				(bind alpha "isCompleted ? 1 : 0.7")
-			)
-
-			(element StatusLine
-				_unifiedStatus = "unifiedStatus"
-				_text = "statusText"
-				_textClass = '$TextDefault14NM'
-				_width = 100%
+				(hgap = "S")
 			)
 
 			(block
 				(controller $Instance renderer='DefaultButton'
-					(bind enabled "!isCompleted")
+					(bind enabled "isDaily")
 					(args
 						_width = 96px
 						_size = "SIZE.SMALL"
@@ -389,7 +668,7 @@
 				)
 
 				(controller $Tooltip
-					(bind enabled "isShipLocked")
+					(bind enabled "isShipLocked && isDaily")
 					(renderer = 'SimpleStatusTooltip')
 					(args
 						_text = "resetButtonStatusText"
@@ -397,6 +676,32 @@
 					)
 					(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 				)
+			)
+
+			(block
+				(style
+					(width = 100%)
+					(bind alpha "isCompleted ? 1 : 0.45")
+				)
+				(element StatusLine
+					_unifiedStatus = "unifiedStatus"
+					_text = "statusText"
+					_textClass = '$TextDefault14NM'
+					_width = 100%
+				)
+			)
+		)
+
+		(block
+			(style
+				(position = "absolute")
+				(right = 0px)
+				(bottom = 0px)
+				(bind alpha "isCompleted ? 0.35 : 1")
+			)
+
+			(element ShipMasteryTaskReward
+				_rewardId = "rewardId"
 			)
 		)
 	)
@@ -410,10 +715,13 @@
 		(event evProgressAnimEnded)
 		(event evAddedToStage)
 
+		(struct highContrast = HIGH_CONTRAST_INFO())
+
 		(var shipMasteryComponent:dhComponent = "getPrimaryComponent(CC.shipMastery, _playerShipId)")
-		(var status:number = "shipMasteryComponent.status ?: 0" (event "shipMasteryComponent.evStatusChanged"))
 
 		(var rank:number = "shipMasteryComponent.rank ?: 0" (event "shipMasteryComponent.evRankChanged"))
+		(var leagueLevel:number = "shipMasteryComponent.leagueLevel ?: 0" (event "shipMasteryComponent.evLeagueLevelChanged"))
+		(var shownLeague:number = "toBool(rank) ? leagueLevel : 0")
 		(var points:number = "shipMasteryComponent.points ?: 0" (event "shipMasteryComponent.evPointsChanged"))
 		(var pointsForNextRank:number = "shipMasteryComponent.pointsForNextRank ?: 0" (event "shipMasteryComponent.evPointsForNextRankChanged"))
 		(var pointsForCurrentRank:number = "shipMasteryComponent.pointsForCurrentRank ?: 0" (event "shipMasteryComponent.evPointsForCurrentRankChanged"))
@@ -426,24 +734,26 @@
 		(struct currentValue = PROGRESS_COUNT(_pointsForNextRank = "pointsForNextRank" _points = "points" _pointsForCurrentRank="pointsForCurrentRank"))
 		(struct previousValue = PROGRESS_COUNT(_pointsForNextRank = "prevPointsForNextRank" _points = "prevPoints" _pointsForCurrentRank="prevPointsForCurrentRank"))
 
-		(var description:str = "status == SC.Common.SHIP_MASTERY_STATUSES.TASKS_AVAILABLE_SOON ||
-								status == SC.Common.SHIP_MASTERY_STATUSES.RANK_IN_PROGRESS	? subst('IDS_SHIP_MASTERY_STATUS_1', [],
-																								{_pointsNext: currentValue.pointsTillNextRank}, currentValue.pointsTillNextRank)
-																							: 'IDS_SHIP_MASTERY_STATUS_' + status")
 		(var isTopRank:bool = "rank == SC.Common.SHIP_MASTERY_CONSTANTS.MAX_RANK")
 
 		(struct league = LEAGUE_COUNT(_rank="rank"))
 		(struct prevLeague = LEAGUE_COUNT(_rank="prevRank"))
 
 		(var leagueSaved:number = "prevLeague.value" watch=false)
-		(bind leagueSaved "league.value" init=false watch=false (bind trigger "_playerShipId") (event "evMasteryEmblemAnimEnded"))
+		(bind leagueSaved "shownLeague" init=false watch=false (bind trigger "_playerShipId") (event "evMasteryEmblemAnimEnded"))
 
-		(var iconName:str = "league.value == TOP_LEAGUE ? 'top_rank' : 'level_' + league.value")
+		(var animatedIconName:str = "shownLeague == TOP_LEAGUE ? 'top_rank' : 'level_' + shownLeague")
 
 		(var leagueChangeSound:str = "isTopRank ? 'mastery_leveling_final' : 'mastery_leveling'")
+
+		
+		(var tier:number = "shipMasteryComponent.tier ?: 0" (event "shipMasteryComponent.evTierChanged"))
+		(var achievedTierPercent:number = "tier ? MASTERY_TIER_TO_PERCENTS[tier - 1] : 0")
+		(var isTierInProgress:bool = "tier && tier != SC.Common.SHIP_MASTERY_CONSTANTS.MAX_TIER")
 	)
 	(dispatch evAddedToStage delay=0.4 on='addedToStage')  
-	(dispatch evLeagueChanged dir="EventDirection.DOWN" (bind enabled "league.value != leagueSaved") (event "evAddedToStage") (event "shipMasteryComponent.evRankChanged"))
+	(dispatch evLeagueChanged dir="EventDirection.DOWN" (bind enabled "shownLeague != leagueSaved") (event "evAddedToStage") (event "shipMasteryComponent.evLeagueLevelChanged"))
+
 	(bindcall externalCall
 		'direct.action'
 		"['shipsMastery.setProgressAnimationSeen', { shipID: _playerShipId}]"
@@ -473,18 +783,41 @@
 			(top = 126px)
 			(left = 49px)
 			(width = 292px)
-			(height = 90px)
-			(scale9grid = 4)
-			(backgroundImage = 'url:../ship_mastery/league_bg.png')
+			(bind height "isTierInProgress ? 174px : 112px")
+		)
+
+		
+		(block
+			(class $FullsizeAbsolute)
+			(controller $Instance renderer='BlurMapRoundedPanel'
+				(bind enabled "!highContrast.isEnabled")
+			)
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(scale9grid = 4)
+				(backgroundImage = 'url:../ship_mastery/league_bg.png')
+			)
 		)
 
 		(block
 			(style
 				(width = 100%)
 				(align = "center")
-				(paddingTop = 30px)
-				(bind paddingLeft "isTopRank ? 0px : 20px")
-				(bind paddingRight "isTopRank ? 0px : 20px")
+				(paddingTop = 32px)
+				(paddingLeft = 20px)
+				(paddingRight = 20px)
+			)
+
+			(tf
+				(class $TextDefaultBold24NM)
+				(style
+					(alpha = "TA")
+					(bind marginBottom "isTopRank ? SXS : M")
+				)
+				(bind text "'IDS_SHIP_MASTERY_LEAGUE_' + max(leagueLevel, 1)")
 			)
 
 			(block
@@ -493,6 +826,7 @@
 					(width = 100%)
 					(marginBottom = "S")
 				)
+
 				(controller $Instance renderer='MasteryProgressBar'
 					(bind enabled "!isTopRank")
 					(args
@@ -504,22 +838,95 @@
 				)
 			)
 
+			(hblock
+				(bind visible "!isTopRank")
+				(tf
+					(class $TextDefaultNM)
+					(style
+						(marginRight = 6px)
+						(alpha = "TA")
+					)
+					(text = 'IDS_SHIP_MASTERY_STATUS_POINTS_UNTIL_NEXT_RANK')
+				)
+
+				(block
+					(controller $Instance renderer='PriceTag'
+						(bind enabled "!isTopRank")
+						(args
+							_size = "SIZE.SMALL"
+							_priceInfo = "{ finalPrice: currentValue.pointsTillNextRank, currency: SC.Common.CURRENCIES.MASTERY_POINTS }"
+						)
+					)
+
+					(controller $Tooltip
+						(renderer='SimpleStatusTooltip')
+						(bind enabled "!isTopRank")
+						(args
+							_text = 'IDS_CURRENCY_MASTERYPOINTS'
+						)
+						(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+					)
+				)
+			)
+
 			(tf
+				(bind visible "isTopRank")
 				(class $TextDefaultNM)
 				(style
 					(width = 100%)
 					(textAlign = "center")
 					(alpha = "TA")
 				)
-				(bind text "description")
+				(text = 'IDS_SHIP_MASTERY_STATUS_MAX_RANK_REACHED')
+			)
+
+			(block
+				(bind visible "isTierInProgress")
+				(style
+					(width = 100%)
+					(align = "center")
+					(marginTop = "M")
+				)
+				(block
+					(style
+						(width = 100%)
+						(bind paddingLeft "isTopRank ? 0px : -20px")
+						(bind paddingRight "isTopRank ? 0px : -20px")
+					)
+					(controller $Instance renderer='HorizontalDividerTwoPx'
+						(bind enabled "isTierInProgress")
+					)
+				)
+
+				(tf
+					(class $TextDefaultNM)
+					(style
+						(width = 100%)
+						(marginTop = "M")
+						(marginBottom = "S")
+						(textAlign = "center")
+						(alpha = "TA")
+					)
+					(text = 'IDS_SHIP_MASTERY_STATUS_TIER_REACHED')
+				)
+
+				(tf
+					(class $TextDefaultBoldNM)
+					(style
+						(width = 100%)
+						(textAlign = "center")
+						(alpha = "TA")
+					)
+					(bind text "subst('IDS_SHIP_MASTERY_STATUS_TIER_BETTER_THAN', [], {_percent: achievedTierPercent})")
+				)
 			)
 		)
 	)
 
 	(block
 		(style
-			(width = "LEAGUE_ICON_SIZE")
-			(height = "LEAGUE_ICON_SIZE")
+			(width = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
+			(height = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
 		)
 
 		(block
@@ -533,8 +940,9 @@
 				(colorTransform = "CT_NONE")
 
 				(element MasteryIconWithRank
-					_imagePath = "leagueSaved < TOP_LEAGUE ? 'url:../ship_mastery/league/level_' + leagueSaved + '.png' : ''"
 					_rank = "prevRank"
+					_league = "leagueSaved"
+					_tier = "tier"
 				)
 
 				(controller $Animation
@@ -571,9 +979,10 @@
 			(block
 				(class $FullsizeAbsolute)
 				(element LeagueIconAnimated
-					_league = "league.value"
+					_league = "shownLeague"
+					_tier = "tier"
 					_rank = "rank"
-					_isHidden = "league.value != leagueSaved"
+					_isHidden = "shownLeague != leagueSaved"
 				)
 			)
 
@@ -601,12 +1010,12 @@
 			(class $MasteryAnimationStyle)
 			(style
 				(backgroundImage = 'url:../animations/spine/mastery/icon_league.skel')
-				(bind alpha "league.value != leagueSaved ? 0 : 1")
+				(bind alpha "shownLeague != leagueSaved ? 0 : 1")
 			)
 			(controller $Spine
-				(bind enabled "league.value == leagueSaved")
-				(bindcall play sequence="{name: iconName}" init=true (event "startShow"))
-				(bindcall play sequence="{name: iconName}" watch=false (event "evMasteryEmblemAnimEnded"))
+				(bind enabled "shownLeague == leagueSaved")
+				(bindcall play sequence="{name: animatedIconName}" init=true (event "startShow"))
+				(bindcall play sequence="{name: animatedIconName}" watch=false (event "evMasteryEmblemAnimEnded"))
 				(bindcall pause (event "evLeagueChanged"))
 			)
 		)
@@ -620,16 +1029,14 @@
 	(controller $Spine)
 )
 
-(def element LeagueIconAnimated (_league:number = 0, _rank:number = 0, _isHidden:bool = false)
+(def element LeagueIconAnimated (_league:number = 0, _tier:number = 0, _rank:number = 0, _isHidden:bool = false)
 	(scope
 		(event evLeagueChanged)
-
-		(var iconName:str = "_league == TOP_LEAGUE ? 'top_rank' : 'level_' + _league")
 	)
 	(colorTransform = "CT_NONE")
 	(style
-		(width = "LEAGUE_ICON_SIZE")
-		(height = "LEAGUE_ICON_SIZE")
+		(width = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
+		(height = "LEAGUE_ICON_SIZE[SC.Ui_styles.SIZE.MEDIUM]")
 		(align = "center")
 		(pivotX = 50%)
 		(pivotY = 50%)
@@ -672,26 +1079,41 @@
 	)
 
 	(element MasteryIconWithRank
-		_imagePath = "'url:../ship_mastery/league/' + iconName + '.png'"
 		_rank = "_rank"
+		_league = "_league"
+		_tier = "_tier"
 	)
 )
 
-(def element MasteryIconWithRank (_imagePath:str = '', _rank:number = 0)
+(def element MasteryIconWithRank (_rank:number, _league:number, _tier:number, _isSmall:bool = false)
+	(scope
+		(var imagePath:str = "'url:../ship_mastery/league/' + (_league == TOP_LEAGUE ? 'top_rank' : 'level_' + _league) + '.png'")
+		(var iconSize:number = "_isSmall ? SC.Ui_styles.SIZE.SMALL : SC.Ui_styles.SIZE.MEDIUM")
+	)
+
 	(style
-		(width = "LEAGUE_ICON_SIZE")
-		(height = "LEAGUE_ICON_SIZE")
 		(align = "center")
 		(backgroundSize = "fill")
-		(bind backgroundImage "_imagePath")
+		(bind width "LEAGUE_ICON_SIZE[iconSize]")
+		(bind height "LEAGUE_ICON_SIZE[iconSize]")
+		(bind backgroundImage "_tier ? 'url:../ship_mastery/tier/tier_' + _tier + '.png' : ''")
 	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(backgroundSize = "fill")
+			(bind backgroundImage "imagePath")
+		)
+	)
+
 	(tf
 		(bind visible "_rank != SC.Common.SHIP_MASTERY_CONSTANTS.MAX_RANK")
-		(class $TextDefaultBold40NM)
+		(bind class "_isSmall ? '$TextDefaultBold30NM' : '$TextDefaultBold40NM'")
 		(style
 			(marginLeft = "-XXS")
-			(marginTop = 82px)
 			(alpha = "TA")
+			(bind marginTop "_isSmall ? 64px : 82px")
 		)
 		(bind text "_rank")
 	)
@@ -756,8 +1178,88 @@
 
 		(element TooltipSystemHorizontalDivider)
 
+		(element PriceTagWithLabel
+			_priceInfo =	"{ finalPrice: _points, currency: SC.Common.CURRENCIES.MASTERY_POINTS }"
+			_label =		'IDS_SHIP_MASTERY_LEAGUE_TOOLTIP_POINTS'
+			_labelAlpha =	"TA"
+		)
+	)
+)
+
+(def element ShipMasteryLeagueTierTooltip (_rank:number = 0, _tier:number = 0)
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+		(struct league = LEAGUE_COUNT(_rank="_rank"))
+
+		(var achievedTierPercent:number = "_tier ? MASTERY_TIER_TO_PERCENTS[_tier - 1] : 0")
+	)
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderWithIconAndText
+			_imageWidth =		80px
+			_imageHeight =		80px
+			_headerText =		"subst('IDS_SHIP_MASTERY_STATUS_TIER_BETTER_THAN', [], {_percent: achievedTierPercent})"
+			_subheaderText =	'IDS_SHIP_MASTERY_TIER_TOOLTIP_SUBHEADER'
+			_headerIconType =	"SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.MASTERY_TIER"
+			_data =				"{ rank: _rank, league: league.value, tier: _tier }"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
 		(element TooltipSystemDescriptionText
-			_descriptionText = "subst('IDS_SHIP_MASTERY_LEAGUE_TOOLTIP_POINTS',[], {_points: formatSeparator(_points)}, _points)"
+			_descriptionText = "subst('IDS_SHIP_MASTERY_TIER_TOOLTIP_DESCRIPTION', [], { _battles: SC.Common.SHIP_MASTERY_CONSTANTS.MIN_BATTLE_COUNT_FOR_TIER})"
+		)
+	)
+)
+
+
+(def element ShipMasteryLeagueNextTierTooltip (_playerShipId:number)
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+		(var shipMasteryComponent:dhComponent = "getPrimaryComponent(CC.shipMastery, _playerShipId)")
+		(var rank:number = "shipMasteryComponent.rank ?: 0" (event "shipMasteryComponent.evRankChanged"))
+		(var leagueLevel:number = "shipMasteryComponent.leagueLevel ?: 0" (event "shipMasteryComponent.evLeagueLevelChanged"))
+
+		(var tier:number = "shipMasteryComponent.tier ?: 0" (event "shipMasteryComponent.evTierChanged"))
+		(var isMaxTier:bool = "tier == SC.Common.SHIP_MASTERY_CONSTANTS.MAX_TIER")
+		(var nextTierPercent:number = "!isMaxTier ? MASTERY_TIER_TO_PERCENTS[tier] : 0")
+
+		(var leagueConditionSetEntityID:number = "shipMasteryComponent.leagueConditionSetEntityID ?: SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+		(var conditionEntity:dhEntity = "getEntity(leagueConditionSetEntityID)")
+		(var battleTypes:array = "conditionEntity.battleTypesView.viewList ?: []" (event "conditionEntity.battleTypesView.evBattleTypesViewChanged"))
+	)
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderWithIconAndText
+			_imageWidth =		80px
+			_imageHeight =		80px
+			_headerText =		"subst('IDS_SHIP_MASTERY_STATUS_TIER_BETTER_THAN', [], {_percent: nextTierPercent})"
+			_subheaderText =	'IDS_SHIP_MASTERY_TIER_TOOLTIP_SUBHEADER'
+			_headerIconType =	"SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.MASTERY_TIER"
+			_data =				"{ rank: rank, league: leagueLevel, tier: tier + 1 }"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.WARNING"
+			_text = 'IDS_SHIP_MASTERY_NEXT_TIER_NOT_ACHIEVED_STATUS'
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemDescriptionText
+			_descriptionText = "subst('IDS_SHIP_MASTERY_TIER_TOOLTIP_DESCRIPTION', [], { _battles: SC.Common.SHIP_MASTERY_CONSTANTS.MIN_BATTLE_COUNT_FOR_TIER})"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemTaskRestrictions
+			_battleTypes = "battleTypes"
 		)
 	)
 )

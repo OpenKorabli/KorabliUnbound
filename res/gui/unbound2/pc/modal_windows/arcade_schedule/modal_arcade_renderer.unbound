@@ -1,0 +1,567 @@
+(def constant SCHEDULE_DAY_BACKGROUND_STATE_ALPHA {
+	SC.Ui_styles.BUTTON_STATE.DISABLED:			0,
+	SC.Ui_styles.BUTTON_STATE.UP:				0,
+	SC.Ui_styles.BUTTON_STATE.OVER:				0.1,
+	SC.Ui_styles.BUTTON_STATE.SELECTED:			0.2,
+	SC.Ui_styles.BUTTON_STATE.SELECTED_OVER:	0.4
+})
+
+(def constant SCHEDULE_LEGEND_BACKGROUND_STATE_ALPHA {
+	SC.Ui_styles.BUTTON_STATE.UP:				0,
+	SC.Ui_styles.BUTTON_STATE.OVER:				0.1
+})
+
+(def constant SCHEDULE_MAX_DOTS_IN_DAY 3)
+(def constant SCHEDULE_DAY_WIDTH 140px)
+(def constant SCHEDULE_DAY_HEIGHT 80px)
+(def constant SCHEDULE_DAY_HEADER_HEIGHT 30px)
+
+
+
+
+
+
+
+(def element ScheduleDay (	_scheduleDayTime:number, _scheduleDayMonth:number, _scheduleDayYear:number, _currentDayStruct:dhStruct, _timeDict:dict,
+							_currentTime:number, _prevDaySame:bool, _nextDaySame:bool, _highlightedBattleType:str)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var dayHasEvent:bool = "!_currentDayStruct.battleTypesList.empty && _currentDayStruct.battleName.length > 0")
+
+		
+		(var scheduleDateKey:number = "_scheduleDayYear * 10000 + _scheduleDayMonth * 100 + _scheduleDayTime")
+		(var todayDateKey:number = "_timeDict.localYear * 10000 + _timeDict.localMonth * 100 + _timeDict.localDay")
+
+		(var isToday:bool = "scheduleDateKey == todayDateKey")
+		(var isPastDay:bool = "scheduleDateKey < todayDateKey")
+
+		(var battleTypesCount:number = "_currentDayStruct.battleName.length")
+		(var isSingleBattleType:bool = "battleTypesCount == 1")
+		(var isManyBattleTypes:bool = "battleTypesCount > 1")
+
+		(var firstBattleType:str = "_currentDayStruct.battleName[0]")
+		(var isHighlighted:bool = "isSingleBattleType	?	_highlightedBattleType == firstBattleType
+														:	isIn(_highlightedBattleType, _currentDayStruct.battleName)")
+		(var isDarkenedDay:bool = "isPastDay || battleTypesCount == 0 || (_highlightedBattleType != '' && !isHighlighted)")
+
+		(var backgroundState:number = "	isToday && mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.SELECTED_OVER :
+										isToday								? SC.Ui_styles.BUTTON_STATE.SELECTED :
+										mouseHandler.rollOver				? SC.Ui_styles.BUTTON_STATE.OVER :
+										isHighlighted						? SC.Ui_styles.BUTTON_STATE.OVER
+																			: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var dayColorsAlpha:number = "isDarkenedDay ? 0.2 : TA")
+		(var dayTextAlpha:number = "isDarkenedDay ? TS : TA")
+	)
+
+	(style
+		(width = "SCHEDULE_DAY_WIDTH")
+		(height = "SCHEDULE_DAY_HEIGHT")
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(borderRadius = "S")
+			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			(alpha = "SCHEDULE_DAY_BACKGROUND_STATE_ALPHA[backgroundState]")
+		)
+
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger = "backgroundState"
+			_alpha	 = "SCHEDULE_DAY_BACKGROUND_STATE_ALPHA[backgroundState]"
+		)
+	)
+
+	
+	(tf
+		(class $TextDefaultBold18NM)
+		(style
+			(width = 100%)
+			(alpha = "dayTextAlpha")
+			(bind marginLeft "isToday ? S : SXS")
+			(bind marginTop "isToday ? S : SXS")
+		)
+		(bind text "_scheduleDayTime")
+
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger = "isDarkenedDay"
+			_alpha	 = "dayTextAlpha"
+		)
+	)
+
+	
+	(block
+		(style (width = 100%))
+		(controller $Instance renderer='ScheduleDaySingleEventLine'
+			(bind enabled "isSingleBattleType && dayHasEvent")
+			(args
+				_isToday = "isToday"
+				_prevDaySame = "_prevDaySame"
+				_nextDaySame = "_nextDaySame"
+				_dayColorsAlpha = "dayColorsAlpha"
+				_dayTextAlpha = "dayTextAlpha"
+				_isDarkenedDay = "isDarkenedDay"
+				_firstBattleType = "firstBattleType"
+				_color = "_currentDayStruct.colors[0]"
+			)
+		)
+	)
+
+	
+	(block
+		(style (width = 100%))
+		(controller $Instance renderer='ScheduleDayManyEventDots'
+			(bind enabled "isManyBattleTypes && dayHasEvent")
+			(args
+				_isToday = "isToday"
+				_dayColorsAlpha = "dayColorsAlpha"
+				_battleTypesCount = "battleTypesCount"
+				_battleTypesArray = "_currentDayStruct.battleName"
+				_isDarkenedDay = "isDarkenedDay"
+				_colors = "_currentDayStruct.colors"
+			)
+		)
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style (padding = "-XXS"))
+
+		(block
+			(class $Fullsize)
+			(style (backgroundColor = "NO_COLOR"))
+			(macro STRUCT_MOUSE_DISPATCHER _mouseHandler = "mouseHandler")
+		)
+	)
+
+	
+	(controller $Tooltip
+		(bind enabled "dayHasEvent")
+		(renderer = 'ScheduleDayTooltip')
+		(args
+			_currentDayStruct = "_currentDayStruct"
+			_isPastDay = "isPastDay"
+			_isToday = "isToday"
+			_currentTime = "_currentTime"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element ScheduleDaySingleEventLine (	_isToday:bool, _prevDaySame:bool, _nextDaySame:bool, _dayColorsAlpha:number,
+											_dayTextAlpha:number, _isDarkenedDay:bool, _firstBattleType:str, _color:str)
+	(style
+		(align = "middle")
+		(width = 100%)
+		(height = 24px)
+		(bind marginTop "_isToday ? SXS : S")
+		(bind paddingLeft "_prevDaySame ? 0px : XS")
+		(bind paddingRight "_nextDaySame ? 0px : XS")
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style
+			(alpha = "_dayColorsAlpha")
+			(bind borderRadiusTopLeft "_prevDaySame ? 0px : XS")
+			(bind borderRadiusBottomLeft "_prevDaySame ? 0px : XS")
+			(bind borderRadiusTopRight "_nextDaySame ? 0px : XS")
+			(bind borderRadiusBottomRight "_nextDaySame ? 0px : XS")
+			(bind backgroundColor "_color")
+		)
+
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger = "_isDarkenedDay"
+			_alpha	 = "_dayColorsAlpha"
+		)
+	)
+
+	
+	(block
+		(bind visible "!_prevDaySame")
+		(style
+			(width = 100%)
+			(paddingLeft = "S")
+		)
+
+		(tf
+			(class $TextDefaultBoldNM)
+			(style
+				(width = 100%)
+				(elideMode = true)
+				(wordWrap = false)
+				(alpha = "_dayTextAlpha")
+			)
+			(bind text "'IDS_' + _firstBattleType")
+
+			(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+				_trigger = "_isDarkenedDay"
+				_alpha	 = "_dayTextAlpha"
+			)
+		)
+	)
+)
+
+(def element ScheduleDayManyEventDots (	_isToday:bool, _dayColorsAlpha:number, _isDarkenedDay:bool, _battleTypesCount:number,
+										_colors:array)
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+		(width = 100%)
+		(height = 24px)
+		(paddingLeft = 10px)
+		(hgap = "XS")
+		(alpha = "_dayColorsAlpha")
+		(bind marginTop "_isToday ? SXS : S")
+	)
+
+	
+	(controller $Repeat renderer='ScheduleDayBattleTypeDot'
+		(count = "SCHEDULE_MAX_DOTS_IN_DAY")
+		(args
+			_color = "_colors[$index]"
+		)
+	)
+
+	
+	(block
+		(bind visible "_battleTypesCount > SCHEDULE_MAX_DOTS_IN_DAY")
+		(style
+			(align = "center|middle")
+			(height = 20px)
+			(width = 20px)
+		)
+
+		
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(borderRadius = 10px)
+				(alpha = 0.15)
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			)
+		)
+
+		
+		(tf
+			(class $TextDefault12NM)
+			(style
+				(marginLeft = "-XXS")
+				(marginTop = -1px)
+			)
+			(bind text "tr('IDS_KEY_EQUALS') + (_battleTypesCount - SCHEDULE_MAX_DOTS_IN_DAY)")
+		)
+	)
+
+	(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+		_trigger = "_isDarkenedDay"
+		_alpha	 = "_dayColorsAlpha"
+	)
+)
+
+(def element ScheduleLegendBullet (_battleTypeName:str, _restrictionEntityId:number, _color:str)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var backgroundState:number = "	mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+																: SC.Ui_styles.BUTTON_STATE.UP")
+	)
+
+	(style
+		(align = "middle")
+		(flow = "horizontal")
+		(width = 236px)
+		(height = 40px)
+	)
+
+	(dispatch evLegendBulletRollOverChanged args="{ battleType: mouseHandler.rollOver ? _battleTypeName : '' }" dir="EventDirection.UP" init=false watch=false (bind trigger "mouseHandler.rollOver"))
+
+	
+	(block
+		(class $FullsizeAbsolute)
+
+		(style
+			(borderRadius = "S")
+			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
+			(alpha = "SCHEDULE_LEGEND_BACKGROUND_STATE_ALPHA[backgroundState]")
+		)
+
+		(macro DEFAULT_CONTROL_STATE_ANIMATION_ALPHA
+			_trigger = "backgroundState"
+			_alpha	 = "SCHEDULE_LEGEND_BACKGROUND_STATE_ALPHA[backgroundState]"
+		)
+	)
+
+	
+	(block
+		(style
+			(paddingRight = "SXS")
+			(paddingLeft = "SXS")
+		)
+
+		(element ScheduleDayBattleTypeDot
+			_color = "_color"
+		)
+	)
+
+	
+	(tf
+		(class $TextDefaultBold18NM)
+		(style
+			(width = 100%)
+			(marginRight = "SXS")
+			(elideMode = true)
+			(wordWrap = false)
+			(alpha = "TA")
+		)
+		(bind text "'IDS_' + _battleTypeName")
+	)
+
+	
+	(block
+		(class $FullsizeAbsolute)
+		(style (padding = "-XS"))
+
+		(block
+			(class $Fullsize)
+			(style (backgroundColor = "NO_COLOR"))
+			(macro STRUCT_MOUSE_DISPATCHER _mouseHandler = "mouseHandler")
+		)
+	)
+
+	
+	(controller $Tooltip
+		(renderer = 'ScheduleLegendBulletTooltip')
+		(args
+			_text = "_battleTypeName"
+			_restrictionEntityId = "_restrictionEntityId"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+)
+
+(def element ScheduleDayTooltip (_currentDayStruct:dhStruct, _isPastDay:bool, _isToday:bool, _currentTime:number)
+	(scope
+		(var chooserBattleTypes:dhCollection = "getCollectionByPath(CC.battleType, 'forChooser.sortedForChooser')")
+	)
+
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = 'IDS_ARCADE_SCHEDULE_FOR_DAY'
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_isPastDay")
+				(args
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+					_text =	"'IDS_ARCADE_SCHEDULE_SESSION_ENDED'"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+
+			(controller $Repeat renderer='ScheduleCurrentBattleTimerCandidate'
+				(bind enabled "_isToday")
+				(bind items "chooserBattleTypes")
+				(args
+					_battleTypeEntity = "$item"
+					_isToday = "_isToday"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "_isToday || _isPastDay")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+
+			(block
+				(style
+					(width = 100%)
+					(vgap = "S")
+				)
+
+				(controller $Repeat renderer='ScheduleDayTooltipTimeBullet'
+					(bind count "_currentDayStruct.battleName.length")
+					(args
+						_startTime = "_currentDayStruct.startTime[$index]"
+						_finishTime = "_currentDayStruct.finishTime[$index]"
+						_battleName = "_currentDayStruct.battleName[$index]"
+						_color = "_currentDayStruct.colors[$index]"
+						_isPastEvent = "_isPastDay || _currentTime >= _currentDayStruct.finishTime[$index]"
+					)
+				)
+			)
+		)
+	)
+)
+
+
+(def element ScheduleCurrentBattleTimerCandidate (_battleTypeEntity:dhEntity, _isToday:bool)
+	(style (width = 100%))
+	(controller $Instance renderer='ScheduleCurrentBattleTimer'
+		(bind enabled "_isToday && _battleTypeEntity.battleType.type == SC.Common.BATTLE_TYPES.ARCADE_BATTLE")
+		(args
+			_battleTypeEntity = "_battleTypeEntity"
+		)
+	)
+)
+
+
+(def element ScheduleCurrentBattleTimer (_battleTypeEntity:dhEntity)
+	(style (width = 100%))
+	(scope
+		(macro TIME_OF_BATTLE_EVENT "_battleTypeEntity")
+
+		(var isCurrentBattleActive:bool = "startTime <= serverTime && serverTime < finishTime")
+
+		(macro COUNTDOWN_SCOPE "'formattedBattleTimeLeft'" "finishTime" "'HIGHESTDAYS'" "''" "true")
+		(var tooltipText:str = "subst('IDS_ARCADE_SCHEDULE_NEXT_EVENT_AT', [], {_time: formattedBattleTimeLeft})")
+	)
+
+	(controller $Instance renderer='TooltipSystemStatusLine'
+		(bind enabled "isCurrentBattleActive")
+		(args
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.DATE"
+			_text = "tooltipText"
+		)
+	)
+)
+
+(def element ScheduleDayTooltipTimeBullet (	_startTime:number, _finishTime:number, _battleName:str, _color:str,
+											_isPastEvent:bool)
+	(scope
+		(var formattedStartTime:str = "formatTime(_startTime ?: 0, 'hh:mm', '', true)")
+		(var formattedFinishTime:str = "formatTime(_finishTime ?: 0, 'hh:mm', '', true)")
+		(var timeZoneText:str = "subst('IDS_ARCADE_SCHEDULE_DAY_TIME_FROM_TO', [], { _startTime: formattedStartTime, _finishTime: formattedFinishTime }) ")
+	)
+
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+		(width = 100%)
+		(minHeight = 20px)
+	)
+
+	
+	(block
+		(style (marginRight = "S"))
+		(element ScheduleDayBattleTypeDot
+			_size = "SIZE.SMALL"
+			_color = "_color"
+		)
+	)
+
+	
+	(tf
+		(class $TextDefaultNM)
+		(style
+			(width = 100%)
+			(marginRight = "SXS")
+			(bind alpha "_isPastEvent ? TS : TA")
+		)
+		(bind text "'IDS_' + _battleName")
+	)
+
+	
+	(tf
+		(class $TextDefaultNM)
+		(style
+			(width = 94px)
+			(textAlign = "right")
+			(marginRight = "S")
+			(bind alpha "_isPastEvent ? TS : TA")
+		)
+		(bind text "timeZoneText")
+	)
+)
+
+(def element ScheduleLegendBulletTooltip (_text:str, _restrictionEntityId:number)
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "'IDS_' + _text"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		
+		(element TooltipSystemDescriptionText
+			_descriptionText = "'IDS_' + _text + '_DESCRIPTION'"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		
+		(block
+			(style (width = 100%))
+			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+
+			(tf
+				(class $TextDefaultNM)
+				(style
+					(width = 100%)
+					(marginBottom = "SXS")
+					(alpha = "TA")
+				)
+				(text = 'IDS_BATTLETYPE_ALLOWED_SHIPS_COLON')
+			)
+
+			(element ShipRestrictions
+				_restrictionsEntityId = "_restrictionEntityId"
+			)
+		)
+	)
+)
+
+(def element ScheduleDayBattleTypeDot (_color:str, _size:number="SIZE.MEDIUM")
+	(style
+		(bind height "_size == SIZE.SMALL	? 	8px
+											:	20px")
+		(bind width "_size == SIZE.SMALL	? 	8px
+											:	20px")
+		(bind borderRadius "_size == SIZE.SMALL	?	XS
+												:	10px")
+		(bind backgroundColor "_color")
+	)
+)
+
+(def element ScheduleColumnHeader ()
+	(style
+		(align = "middle")
+		(width = "SCHEDULE_DAY_WIDTH")
+		(height = "SCHEDULE_DAY_HEADER_HEIGHT")
+		(paddingLeft = "SXS")
+	)
+
+	(tf
+		(class $TextDefaultBold18NM)
+		(style (alpha = "TC"))
+		(bind text "'IDS_' + $item + '_FULL'")
+	)
+)

@@ -118,3 +118,181 @@
 		)
 	)
 )
+
+(def element VulnerabilityTooltipHub ()
+	(scope
+		(event evShowVulnerabilityTooltip)
+		(event evHideVulnerabilityTooltip)
+
+		(var dockData:dhComponent = "getSingleComponent(CC.dockData)")
+		(var isDockUIHidden:bool = "dockData.isDockUIHidden" (event "dockData.evIsDockUIHiddenChanged"))
+
+		(var vulnerabilityPickEntity:dhEntity =	"getSingleEntity(CC.shipVulnerabilityPick)")
+		(var vulnerabilityPick:dhComponent =	"vulnerabilityPickEntity.shipVulnerabilityPick")
+
+		(var damageTooltipData:dhStruct = "vulnerabilityPick.damageTooltipData" (event "vulnerabilityPick.evDamageTooltipDataChanged"))
+		(var ribbons:array = "damageTooltipData.ribbons ?: []")
+		(var subRibbons:array = "damageTooltipData.subRibbons ?: []")
+		(var hints:array = "vulnerabilityPick.hints ?: []" (event "vulnerabilityPick.evHintsChanged"))
+		(var isNoVulnerabilityShown:bool = "isDockUIHidden || (ribbons.length == 0 && subRibbons.length == 0 && hints.length == 0)")
+	)
+
+	(dispatch evShowVulnerabilityTooltip	(bind enabled "!isNoVulnerabilityShown") (bind trigger "isNoVulnerabilityShown"))
+	(dispatch evHideVulnerabilityTooltip	(bind enabled "isNoVulnerabilityShown") (bind trigger "isNoVulnerabilityShown"))
+
+	(controller $Tooltip
+		(renderer = 'VulnerabilityTooltip')
+		(macro DEFAULT_TOOLTIP_CUSTOM_EVENTS_BEHAVIOUR
+			_evShow = "evShowVulnerabilityTooltip"
+			_evHide = "evHideVulnerabilityTooltip"
+		)
+	)
+)
+
+(def element VulnerabilityTooltip ()
+	(scope
+		(event evRibbonsChangedWithDelay)
+		(event evHintChangedWithDelay)
+
+		(var shipVulnerabilityPickEntity:dhEntity =	"getSingleEntity(CC.shipVulnerabilityPick)")
+		(var shipVulnerabilityPick:dhComponent =	"shipVulnerabilityPickEntity.shipVulnerabilityPick")
+		(var damageTooltipData:dhStruct = "shipVulnerabilityPick.damageTooltipData ?: {}" (event "shipVulnerabilityPick.evDamageTooltipDataChanged"))
+		(var ammoDamage:number = "damageTooltipData.ammoDamage ?: 0")
+		(var maxDamageRange:number = "damageTooltipData.maxDamageRange ?: 0")
+		(var typeDamage:str = "SC.Ui_common.VULNERABILITY_DAMAGE_TYPE.VALUE_TO_NAME[maxDamageRange]")
+		(var hasDescription:bool = "typeDamage != SC.Ui_common.VULNERABILITY_DAMAGE_TYPE.VALUE_TO_NAME[SC.Ui_common.VULNERABILITY_DAMAGE_TYPE.LOW]")
+		(var ribbons:array = "damageTooltipData.ribbons ?: []")
+		(var subRibbons:array = "damageTooltipData.subRibbons ?: []")
+		(var isSubRibbon:bool = "subRibbons.length > 0")
+
+		(var hints:array = "shipVulnerabilityPick.hints ?: []" (event "shipVulnerabilityPick.evHintsChanged"))
+		(var hintsLen:number = "hints.length")
+		(var hasHints:bool = "hintsLen > 0")
+		(var hasHintsAfterDelay:bool = "hintsLen > 0" watch=false (event "evHintChangedWithDelay"))
+
+		(var headerText:str = "shipVulnerabilityPick.headerText ?: ''" (event "shipVulnerabilityPick.evHeaderTextChanged"))
+		
+		(var hasRibbons:bool = "subRibbons.length > 0 || ribbons.length > 0")
+		(var hasRibbonsAfterDelay:bool = "hasRibbons" watch=false (event "evRibbonsChangedWithDelay"))
+	)
+	(style (width = 350px))
+	(dispatch evRibbonsChangedWithDelay delay = 0.15 (bind enabled "hasRibbons != hasRibbonsAfterDelay") (bind trigger "hasRibbons"))
+	(dispatch evHintChangedWithDelay delay = 0.15 (bind enabled "hasHints != hasHintsAfterDelay") (bind trigger "hasHints"))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "headerText"
+			_subheaderText = "subst('IDS_VULNERABILITY_TOOLTIP_SUBHEADER', [], { damage: toString(maxDamageRange) + '%' })"
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "hasDescription")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer = 'TooltipSystemDescriptionText'
+				(bind enabled "hasDescription")
+				(args
+					_descriptionText = "hasDescription ? 'IDS_VULNERABILITY_TOOLTIP_STATUS_COLOR_DAMAGE_' + typeDamage : ''"
+				)
+			)
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+
+			(element TooltipSystemCounterLine
+				_title = 'IDS_VULNERABILITY_TOOLTIP_PARAMS_DAMAGE'
+				_count = "ammoDamage"
+			)
+		)
+
+		(block
+			(visible = "hasRibbonsAfterDelay")
+			(style
+				(width = 100%)
+				(alpha = "hasRibbonsAfterDelay ? 1 : 0")
+				(scaleY = "hasRibbonsAfterDelay ? 1 : 0")
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = 0.15
+					from = { alpha: 0, visible: false, scaleY: 0 }
+					to = { alpha: 1, visible: true, scaleY: 1}
+					reverse = "!hasRibbonsAfterDelay"
+					action = "killAndContinue"
+					watch = false
+					(bind trigger "hasRibbonsAfterDelay")
+				)
+			)
+
+
+			(element TooltipSystemHorizontalDivider)
+
+			(block
+				(style (width = 100%))
+				(element TooltipSystemSecondaryHeaderText
+					_headerText = 'IDS_VULNERABILITY_TOOLTIP_RIBBON_HEADER'
+				)
+			)
+
+			(element TooltipSystemHorizontalDivider)
+
+			(block
+				(style (width = 100%))
+				(macro TOOLTIP_SYSTEM_INNER_PANEL_BACKGROUND)
+
+				(controller $Repeat renderer='TooltipSystemRibbonItem'
+					(bind count "isSubRibbon ? subRibbons.length : ribbons.length")
+					(args
+						_ribbonId = "isSubRibbon ? subRibbons[$index] : ribbons[$index]"
+						_isSubRibbon = "isSubRibbon"
+					)
+				)
+			)
+		)
+
+		(block
+			(visible = "hasHintsAfterDelay")
+			(style
+				(width = 100%)
+				(alpha = "hasHintsAfterDelay ? 1 : 0")
+				(scaleY = "hasHintsAfterDelay ? 1 : 0")
+			)
+			(controller $Animation
+				(bindcall play
+					duration = 0.2
+					from = { alpha: 0, visible: false, scaleY: 0 }
+					to = { alpha: 1, visible: true, scaleY: 1}
+					reverse = "!hasHintsAfterDelay"
+					action = "killAndContinue"
+					watch = false
+					(bind trigger "hasHintsAfterDelay")
+				)
+			)
+
+			(element TooltipSystemHorizontalDivider)
+
+			(block
+				(style (width = 100%))
+				(controller $Repeat renderer='TooltipSystemStatusLineWithDivider'
+					(bind items "hints")
+					(args
+						_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.INFO"
+						_text = "$item"
+						_hasDivider = "hintsLen > 1 && $index != hintsLen - 1"
+					)
+				)
+			)
+		)
+	)
+)

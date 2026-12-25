@@ -1,0 +1,1322 @@
+(def constant BETTING_BASKET_ITEM_HEIGHT 94px)
+(def constant BETTING_INFO_HEADER_FONT_SIZE "{
+	SC.Ui_styles.SIZE.SMALL :	{
+									header: '$TextDefaultBold18NM',
+									subheader: '$TextDefault14NM',
+									textMargin: S
+								},
+	SC.Ui_styles.SIZE.MEDIUM : {
+									header: '$TextDefaultBold20NM',
+									subheader: '$TextDefaultNM',
+									textMargin: S
+								},
+	SC.Ui_styles.SIZE.LARGE :  {
+									header: '$TextDefaultBold22NM',
+									subheader: '$TextDefaultNM',
+									textMargin: SXS
+								}
+}")
+
+(def struct GET_BETTING_STATE (_stateFlag:number)
+	(var isPausedFlag:bool = "toBool(_stateFlag & SC.Common.BETTING_STATE.PAUSED)")
+	(var isStartedFlag:bool = "toBool(_stateFlag & SC.Common.BETTING_STATE.STARTED)")
+	(var isCompletedFlag:bool = "toBool(_stateFlag & SC.Common.BETTING_STATE.COMPLETED)")
+
+	(var isInProgress:bool = "isStartedFlag && !isCompletedFlag")
+	(var isPaused:bool = "isPausedFlag && !isCompletedFlag")
+)
+
+(def element BettingBasket ()
+	(scope
+		(var activeBettings:dhCollection = "getCollectionByPath(CC.bet, 'active')")
+		(var chosenTasksLen:number = "activeBettings.length ?: 0")
+		(var emptySlotsLen:number = "SC.Common.BETTING.ACTIVE_SLOTS_COUNT - chosenTasksLen")
+	)
+	(style (width = 100%))
+
+	(element BasketTitleWithCounter
+		_title = 'IDS_BETTING_TASK_IN_PROGRESS'
+		_curValue = "chosenTasksLen"
+		_maxValue = "SC.Common.BETTING.ACTIVE_SLOTS_COUNT"
+	)
+
+	(block
+		(style
+			(width = 100%)
+			(marginTop = "M")
+			(marginBottom = "{720:SXS, 1080:LM}")
+			(vgap = "SXS")
+		)
+
+		(block
+			(bind visible "activeBettings")
+			(style (vgap = "SXS"))
+
+			(controller $Repeat renderer='BettingBasketItem'
+				(syncItemsCollectionImmediate = true)
+				(bind items "activeBettings")
+				(args
+					_entityId = "$item.id"
+				)
+			)
+		)
+
+		(block
+			(bind visible "emptySlotsLen")
+			(style (vgap = "SXS"))
+
+			(controller $Repeat renderer='TasksSlotEmpty'
+				(bind count "emptySlotsLen")
+				(args
+					_slotData = "{
+						width: BETTING_BASKET_WIDTH,
+						height: BETTING_BASKET_ITEM_HEIGHT,
+						description: 'IDS_BETTING_EMPTY_SLOT_FOR_TASK',
+						tooltipHeader: 'IDS_BETTING_EMPTY_SLOT_FOR_TASK',
+						tooltipText: 'IDS_BETTING_TASK_EXPLAIN_TOOLTIP'
+					}"
+				)
+			)
+		)
+	)
+)
+
+(def element BettingBasketItem (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+		(struct mouseHandlerPause = MOUSE_HANDLER())
+
+		(var bettingEntity:dhEntity = "getEntity(_entityId)")
+		(var activeBetComponent:dhComponent = "bettingEntity.activeBet")
+		(var betComponent:dhComponent = "bettingEntity.bet")
+
+		(var betID:number = "betComponent.betID")
+		(var bettingBattlesMax:number = "betComponent.battles ?: 0")
+		(var bettingTriesMax:number = "betComponent.tries")
+
+		(var bettingStateFlag:number = "activeBetComponent.state ?: 0" (event "activeBetComponent.evChanged"))
+		(var triesLeft:number = "activeBetComponent.triesLeft ?: 0" (event "activeBetComponent.evChanged"))
+
+		(struct bettingState = GET_BETTING_STATE(_stateFlag = "bettingStateFlag"))
+
+		(var currentTriesValue:number = "bettingTriesMax - triesLeft + 1")
+		(var isSingleBattle:bool = "bettingBattlesMax == 1")
+
+		(var conditionId:number = "betComponent.conditions")
+		(var sseConditionEntity:dhEntity = "getEntity(conditionId)")
+		(var maxProgress:number = "sseConditionEntity.sseConditions.taskDescriptionData.maxProgress" (event "sseConditionEntity.sseConditions.evConditionSetChanged"))
+		(var isProgressEnabled:bool = "maxProgress > 1 && !isSingleBattle")
+
+
+		(var isSkipEnabled:bool = "bettingState.isInProgress && !bettingState.isPaused && !isSingleBattle")
+		(var isInfoVisible:bool = "!isSkipEnabled || !mouseHandler.rollOver")
+	)
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(style
+		(width = "BETTING_BASKET_WIDTH")
+		(height = "BETTING_BASKET_ITEM_HEIGHT")
+		(flow = "horizontal")
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(element TaskCardBackground
+			_bgAlpha = 0.05
+			_borderAlpha = 0.8
+			_isCTEnabled = "bettingState.isPaused"
+		)
+	)
+
+	(block
+		(style
+			(width = 80px)
+			(marginTop = 6px)
+			(marginLeft = "S")
+			(marginRight = "SXS")
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style (bind alpha "bettingState.isPaused ? 0.3 : 1"))
+
+			(element BettingStereotype
+				_entityId = "_entityId"
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = 0.15
+					from = "{ alpha: 1 }"
+					to = "{ alpha: 0.3 }"
+					action = "kill"
+					reverse = "!bettingState.isPaused"
+					(bind trigger "bettingState.isPaused")
+				)
+			)
+		)
+
+		(block
+			(macro STRUCT_MOUSE_DISPATCHER
+				_mouseHandler = "mouseHandlerPause"
+			)
+			(macro STRUCT_CLICK_HANDLER
+				_enabled = "bettingState.isPaused"
+				_mouseHandler = "mouseHandlerPause"
+				_methods = "[
+					{
+						type: 'inputMapping.onAction',
+						name: 'unpauseBetting',
+						args: { bettingID: betID }
+					}
+				]"
+			)
+
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundImage = 'url:../service_kit/icons/icon_pause_orange_huge.png')
+				(bind alpha "bettingState.isPaused ? 1 : 0")
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = 0.15
+					from = "{ alpha: 1 }"
+					to = "{ alpha: 0 }"
+					action = "kill"
+					reverse = "bettingState.isPaused"
+					(bind trigger "!bettingState.isPaused")
+				)
+			)
+		)
+
+		(controller $Tooltip
+			(renderer = 'BettingStereotypeBasketItemTooltip')
+			(args
+				_entityId = "_entityId"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(bind visible "isInfoVisible")
+
+		(style
+			(marginTop = "SXS")
+			(vgap = "SXS")
+			(bind alpha "isInfoVisible ? 1 : 0")
+			(bind visualOffsetY "isInfoVisible ? 0px : -10px")
+		)
+
+		(element BettingInfoTitle
+			_betName = "betComponent.betName"
+			_rarity = "betComponent.rarity"
+		)
+
+		(block
+			(controller $Instance renderer='BettingProgressInfo'
+				(bind enabled "!bettingState.isCompletedFlag")
+				(args
+					_isProgressEnabled = "isProgressEnabled"
+					_conditionId = "betComponent.conditions"
+					_curValue = "currentTriesValue"
+					_maxValue = "bettingTriesMax"
+				)
+			)
+
+			(controller $Animation
+				(bindcall play
+					duration = 0.15
+					from = "{ alpha: 0, visualOffsetY: -10px, visible: false }"
+					to = "{ alpha: 1, visualOffsetY: 0px, visible: true }"
+					action = "kill"
+					reverse = "mouseHandler.rollOver"
+					(bind trigger "!mouseHandler.rollOver")
+					(bind enabled "!bettingState.isCompletedFlag")
+				)
+			)
+		)
+
+		(block
+			(controller $Instance renderer='DefaultButton'
+				(bind enabled "bettingState.isCompletedFlag")
+				(args
+					_label = 'IDS_TAKE_REWARD'
+					_size = "SIZE.SMALL"
+					_width = 136px
+					_methods = "[
+						{
+							type: 'inputMapping.onAction',
+							name: 'claimBettingReward',
+							args: { bettingID: betID }
+						}
+					]"
+				)
+			)
+		)
+
+		(controller $Animation
+			(bindcall play
+				duration = 0.15
+				from = "{ alpha: 0, visualOffsetY: -10px, visible: false }"
+				to = "{ alpha: 1, visualOffsetY: 0px, visible: true }"
+				action = "kill"
+				reverse = "mouseHandler.rollOver"
+				(bind trigger "!mouseHandler.rollOver")
+				(bind enabled "isSkipEnabled")
+			)
+		)
+	)
+
+	(block
+		(visible = "mouseHandler.rollOver")
+
+		(style
+			(position = "absolute")
+			(left = 100px)
+			(bottom = "SXS")
+			(align = "bottom")
+			(width = 100%)
+			(height = "BETTING_BASKET_ITEM_HEIGHT")
+			(vgap = "S")
+			(bind alpha "mouseHandler.rollOver ? 1 : 0")
+			(bind visualOffsetY "mouseHandler.rollOver ? 0px : -10px")
+		)
+
+		(block
+			(controller $Instance renderer='DefaultButton'
+				(bind enabled "!bettingState.isCompletedFlag")
+				(args
+					_label = "bettingState.isPaused ? 'IDS_BETTING_TRIES_BUTTON_RESUME' : 'IDS_BETTING_TRIES_BUTTON_PAUSE'"
+					_type = "bettingState.isPaused ? SC.Ui_styles.BUTTON_TYPE.DEFAULT : SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+					_size = "SIZE.SMALL"
+					_width = 136px
+					_methods = "[
+						{
+							type: 'inputMapping.onAction',
+							name: bettingState.isPaused ? 'unpauseBetting' : 'pauseBetting',
+							args: { bettingID: betID }
+						}
+					]"
+				)
+			)
+		)
+
+		(block
+			(controller $Instance renderer='DefaultButton'
+				(bind enabled "isSkipEnabled")
+				(args
+					_label = 'IDS_BETTING_TRIES_BUTTON_SKIP'
+					_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+					_size = "SIZE.SMALL"
+					_width = 136px
+					_methods = "[
+						{
+							type: 'inputMapping.onRequest',
+							name: 'skipTryBetting',
+							args: { bettingID: betID }
+						}
+					]"
+				)
+			)
+		)
+
+		(controller $Animation
+			(bindcall play
+				duration = 0.15
+				from = "{ alpha: 0, visualOffsetY: 10px, visible: false }"
+				to = "{ alpha: 1, visualOffsetY: 0px, visible: true }"
+				action = "kill"
+				reverse = "!mouseHandler.rollOver"
+				(bind trigger "mouseHandler.rollOver")
+				(bind enabled "!bettingState.isCompletedFlag")
+			)
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(right = "S")
+			(bottom = "XS")
+		)
+
+		(element RewardCategory
+			_rewardCategory = "betComponent.rewardCategory"
+			_isRewardActive = false
+		)
+
+		(controller $Tooltip
+			(renderer = 'BettingRewardsTooltip')
+			(args
+				_rewards = "betComponent.rewards"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(top = 10px)
+			(right = 10px)
+		)
+
+		(controller $Instance renderer='CloseButton'
+			(bind enabled "!bettingState.isCompletedFlag")
+			(args
+				_tooltipText = ''
+				_methods = "[
+					{
+						type: bettingState.isInProgress ? 'inputMapping.onRequest' : 'inputMapping.onAction',
+						name: 'deactivateBetting',
+						args: { bettingID : betID }
+					}
+				]"
+			)
+		)
+	)
+)
+
+
+(def element BettingStereotypeBasketItemTooltip (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+	(scope
+		(var bettingEntity:dhEntity = "getEntity(_entityId)")
+		(var activeBetComponent:dhComponent = "bettingEntity.activeBet")
+		(var betComponent:dhComponent = "bettingEntity.bet")
+
+		(var bettingTriesMax:number = "betComponent.tries")
+		(var betState:number = "activeBetComponent.state" (event "activeBetComponent.evChanged"))
+		(var triesLeft:number = "activeBetComponent.triesLeft ?: 0" (event "activeBetComponent.evChanged"))
+		(var battlesLeft:number = "activeBetComponent.battlesLeft ?: 0" (event "activeBetComponent.evChanged"))
+
+		(struct bettingState = GET_BETTING_STATE(_stateFlag = "betState"))
+
+		(var currentTriesValue:number = "bettingTriesMax - triesLeft + 1")
+		(var isSingleBattle:bool = "betComponent.battles == 1")
+
+		(var conditionId:number = "betComponent.conditions")
+		(var sseConditionEntity:dhEntity = "getEntity(conditionId)")
+		(var taskDescriptionData:dict = "sseConditionEntity.sseConditions.taskDescriptionData" (event "sseConditionEntity.sseConditions.evConditionSetChanged"))
+		(var maxProgress:number = "taskDescriptionData.maxProgress ?: 0")
+		(var isProgressEnabled:bool = "maxProgress > 1 && !isSingleBattle")
+
+		(var betStatusInfo:dict = "	bettingState.isPaused			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																		text: 'IDS_BETTING_TRIES_STATUS_PAUSE'} :
+									bettingState.isCompletedFlag	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+																		text: 'IDS_TASK_COMPLETED'}
+																	: { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+																		text: 'IDS_TASK_IN_PROGRESS'}")
+	)
+	(style (width = 340px))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element BettingInfoTitle
+			_textSize = "SC.Ui_styles.SIZE.MEDIUM"
+			_betName = "betComponent.betName"
+			_rarity = "betComponent.rarity"
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "betStatusInfo.unifiedStatus"
+			_text = "betStatusInfo.text"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemProgressDividedCounter'
+				(bind enabled "!bettingState.isCompletedFlag")
+				(args
+					_title = 'IDS_BETTING_TRIES_LEFT_COLON'
+					_currentValue = "currentTriesValue"
+					_maxValue = "bettingTriesMax"
+					_isAutoWidth = true
+					_isCurrentValueHighlighted = true
+				)
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "!bettingState.isCompletedFlag")
+			)
+		)
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element TooltipSystemDescriptionText
+					_descriptionText = "taskDescriptionData.ids"
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled = "isProgressEnabled"
+				(controller $Instance renderer='TooltipSystemProgressBarBlock'
+					(bind enabled "isProgressEnabled")
+					(args
+						_currentValue = "taskDescriptionData.currentProgress ?: 0"
+						_maxValue = "maxProgress"
+					)
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled = "!isSingleBattle"
+				(controller $Instance renderer='TooltipSystemCounterLine'
+					(bind enabled "!isSingleBattle")
+					(args
+						_title = 'IDS_BETTING_BATTLES_LEFT_COLON'
+						_count = "battlesLeft"
+						_isAutoWidth = true
+					)
+				)
+			)
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemSseConditions
+			_conditionId = "betComponent.conditions"
+			_restrictionsIDS = 'IDS_SSE_TASK_RESTRICTIONS_COLON'
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "bettingState.isPaused")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "bettingState.isPaused")
+				(args
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+					_text = 'IDS_BETTING_TRIES_BUTTON_RESUME'
+				)
+			)
+		)
+	)
+)
+
+(def element BettingRewardsTooltip (_rewards:array = [])
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = 'IDS_BETTING_REWARDS_TOOLTIP_HEADER'
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemDHRewards
+			_rewards = "_rewards"
+		)
+	)
+)
+
+(def element BettingProgressInfo (	_isProgressEnabled:bool = false,
+									_conditionId:number = 0,
+									_curValue:number = 0,
+									_maxValue:number = 0)
+
+	(style
+		(width = 100%)
+		(vgap = "SXS")
+	)
+
+	(block
+		(style
+			(width = 140px)
+			(bind marginTop "_isProgressEnabled ? -6px : 0px")
+		)
+		(controller $Instance renderer='SseProgress'
+			(bind enabled "_isProgressEnabled")
+			(args
+				_conditionId = "_conditionId"
+				_isBettingBasketItem = true
+			)
+		)
+	)
+
+	(hblock
+		(tf
+			(class $TextDefault14NM)
+			(style
+				(marginRight = "XS")
+				(alpha = "TC")
+			)
+			(text = 'IDS_BETTING_TRIES_LEFT_COLON')
+		)
+
+		(tf
+			(class $TextDefaultBold14NM)
+			(style
+				(marginRight = "XXS")
+				(alpha = "TA")
+			)
+			(bind text "_curValue")
+		)
+
+		(tf
+			(class $TextDefault14NM)
+			(style (alpha = "TC"))
+			(bind text "'/' + _maxValue")
+		)
+	)
+)
+
+(def element BettingsList ()
+	(class $Fullsize)
+
+	(scrollArea
+		(class $Fullsize)
+		(style (backgroundColor = "NO_COLOR"))
+
+		(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+			_singleStep = "150"
+			_wheelScrollAcceleration = "0.8"
+			_isContrastScrollBar = "true"
+			_hasVerticalBorderOffset = "true"
+			_hasHorizontalBorderOffset = "true"
+		)
+
+		(content
+			(style
+				(width = 100%)
+				(paddingTop = "{720:SXS, 1080:MS}")
+				(paddingLeft = "{720:SXS, 1080:MS}")
+				(paddingBottom = "{720:SXS, 1080:MS}")
+				(vgap = "{720:SXS, 1080:MS}")
+			)
+			(controller $Repeat renderer='BettingItemsByRarity'
+				(count = "SC.Common.UNIFIED_ITEM_RARITY.ALL.length")
+				(args
+					_rarity = "SC.Common.UNIFIED_ITEM_RARITY.ALL.reversed[$index]"
+				)
+			)
+		)
+
+		(bindcall scrollToBegin animated=false on='addedToStage')
+	)
+)
+
+(def element BettingItemsByRarity (_rarity:number = "SC.Common.UNIFIED_ITEM_RARITY.COMMON")
+	(scope
+		(var bettingByRarityCol:dhCollection = "getCollectionByPath(CC.bet, 'visible.byRarity.' + _rarity)")
+	)
+	(bind visible "bettingByRarityCol.length")
+	(style (width = 100%))
+
+	(tf
+		(class $TextDefault18NM)
+		(style
+			(marginBottom = "SXS")
+			(alpha = "TA")
+		)
+		(bind text "'IDS_BETTING_RARITY_' + SC.Common.UNIFIED_ITEM_RARITY.VALUE_TO_NAME[_rarity]")
+	)
+
+	(htile
+		(style
+			(width = 100%)
+			(gap = "S")
+		)
+		(controller $Repeat renderer='BettingStereotypeInteractiveItem'
+			(bind count "bettingByRarityCol.length")
+			(args
+				_entityId = "bettingByRarityCol[$index].id"
+				_customSize = 70px
+			)
+		)
+	)
+)
+
+(def element BettingStereotypeIcon (_type:number,
+									_rarity:number,
+									_size:number = "SC.Ui_styles.SIZE.SMALL",
+									_customSize:number = 0)
+	(scope
+		(var type:str = "toLower(SC.Common.BETTING_TYPE.VALUE_TO_NAME[_type])")
+		(var backgroundName:str = "toLower(SC.Common.UNIFIED_ITEM_RARITY.VALUE_TO_NAME[_rarity]) + '.png'")
+		(var iconPath:str = "_size == SC.Ui_styles.SIZE.EXTRA_LARGE ? 'big/' : (toLower(SC.Ui_styles.SIZE.VALUE_TO_NAME[_size]) + '/')")
+	)
+
+	(style
+		(backgroundSize = "fill")
+		(bind width "_customSize ?: REWARD_VIEW_SIZE[_size]")
+		(bind height "_customSize ?: REWARD_VIEW_SIZE[_size]")
+		(bind backgroundImage "'url:../betting/stereotype/rarity/' + iconPath + backgroundName")
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(backgroundSize = "fill")
+			(bind width "_customSize ?: REWARD_VIEW_SIZE[_size]")
+			(bind height "_customSize ?: REWARD_VIEW_SIZE[_size]")
+			(bind backgroundImage "'url:../betting/stereotype/type/' + iconPath + type + '.png'")
+		)
+	)
+)
+
+(def element BettingStereotype (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+								_size:number = "SC.Ui_styles.SIZE.SMALL",
+								_customSize:number = 0)
+	(scope
+		(var betComponent:dhComponent = "getEntity(_entityId).bet")
+	)
+
+	(element BettingStereotypeIcon
+		_type = "betComponent.type"
+		_rarity = "betComponent.rarity"
+		_size = "_size"
+		_customSize = "_customSize"
+	)
+)
+
+(def element BettingStereotypeWithText (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+										_size:number = "SC.Ui_styles.SIZE.SMALL",
+										_textSize:number = "SC.Ui_styles.SIZE.SMALL")
+	(scope
+		(var betComponent:dhComponent = "getEntity(_entityId).bet")
+	)
+	(style
+		(flow = "horizontal")
+		(align = "middle")
+		(hgap = "SXS")
+	)
+
+	(element BettingStereotype
+		_entityId = "_entityId"
+		_size = "_size"
+	)
+
+	(element BettingInfoTitle
+		_textSize = "_textSize"
+		_betName = "betComponent.betName"
+		_rarity = "betComponent.rarity"
+	)
+)
+
+(def element BettingInfoTitle (	_betName:str,
+								_rarity:number = "SC.Common.UNIFIED_ITEM_RARITY.COMMON",
+								_textSize:number = "SC.Ui_styles.SIZE.SMALL",
+								_isAutoWidth:bool = true)
+	(scope
+		(struct bettingInfo = PULL_BETTING_INFO(_betName = "_betName"))
+	)
+	(style (bind width "_isAutoWidth ? auto : 100%"))
+
+	(tf
+		(bind class "BETTING_INFO_HEADER_FONT_SIZE[_textSize].header")
+		(style
+			(leading = -4)
+			(alpha = "TA")
+			(bind width "_isAutoWidth ? auto : 100%")
+			(bind marginBottom "BETTING_INFO_HEADER_FONT_SIZE[_textSize].textMargin")
+		)
+		(bind text "bettingInfo.title")
+	)
+
+	(tf
+		(bind class "BETTING_INFO_HEADER_FONT_SIZE[_textSize].subheader")
+		(style (alpha = "TC"))
+		(bind text "'IDS_BETTING_RARITY_' + SC.Common.UNIFIED_ITEM_RARITY.VALUE_TO_NAME[_rarity] + '_TITLE_FULL'")
+	)
+)
+
+(def element BettingStereotypeInteractiveItem (	_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+												_customSize:number = 0)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var betEntity:dhEntity = "getEntity(_entityId)")
+		(var betComponent:dhComponent = "betEntity.bet")
+		(var amount:number = "betComponent.amount ?: 0" (event "betComponent.evAmountChanged"))
+		(var hasInStorage:bool = "amount > 0")
+
+		(var bettingComponent:dhComponent = "getSingleComponent(CC.betting)")
+		(var selectedBetID:number = "bettingComponent.selectedBetID" (event "bettingComponent.evSelectedBetIDChanged"))
+		(var isSelected:bool = "betComponent.betID == selectedBetID")
+
+		(var isNew:bool = "betEntity.hasComponent(CC.newItem)")
+
+		(struct bettingPrice = PULL_PRICE(
+				_entityId = "toString(betComponent.betID)"
+				_actionId = "betComponent.priceAction"
+				_currency = "betComponent.currency"
+			)
+		)
+		(var isSaleIcon:bool = "bettingPrice.info.finalPrice < bettingPrice.info.basePrice")
+	)
+
+	(style
+		(width = 80px)
+		(height = 80px)
+		(align = "center|middle")
+	)
+
+	(controller $Tooltip
+		(renderer ='BettingStereotypeTooltip')
+		(args
+			_entityId = "_entityId"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+
+	(element ControlBackground
+		_mouseDown = "mouseHandler.mouseDown"
+		_mouseOver = "mouseHandler.rollOver"
+		_selected = "isSelected"
+		_isForceSelected= "isSelected"
+		_isSelectedStateInteractive = false
+	)
+
+	(block
+		(style (bind alpha "hasInStorage ? 1 : 0.3"))
+		(element BettingStereotype
+			_entityId = "_entityId"
+			_customSize = 70px
+		)
+	)
+
+	(block
+		(style
+			(position = "absolute")
+			(right = "XXS")
+			(bottom = "XXS")
+		)
+
+		(controller $Instance renderer='ImageItemsCounter'
+			(bind enabled "hasInStorage")
+			(args
+				_amount = "amount"
+			)
+		)
+	)
+
+	(block
+		(macro DEFAULT_CONTROL_MARKER_ANIMATION "isNew")
+		(style
+			(position = "absolute")
+			(right = "LS")
+			(top = "-XXS")
+		)
+		(element MarkerNew)
+	)
+
+	(block
+		(macro DEFAULT_CONTROL_MARKER_ANIMATION "isSaleIcon")
+		(style
+			(position = "absolute")
+			(right = "XXS")
+			(top = "XXS")
+		)
+		(controller $Instance renderer='ItemSaleIcon'
+			(bind enabled "isSaleIcon")
+		)
+	)
+
+	(element MOUSE_HANDLER_CONTAINER
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandler"
+		)
+
+		(macro STRUCT_SOUND_HANDLER
+			_mouseHandler = "mouseHandler"
+			_soundSet = "'button_skill'"
+		)
+
+		(macro STRUCT_CLICK_HANDLER
+			_mouseHandler = "mouseHandler"
+			_methods = "[
+				{
+					type: 'inputMapping.onAction',
+					name: 'selectBetting',
+					args: { bettingID: betComponent.betID }
+				},
+				{
+					type: isNew ? 'inputMapping.onAction' : '',
+					name: 'makeSeen',
+					args: { entityId: _entityId }
+				}
+			]"
+		)
+	)
+)
+
+(def element BettingStereotypeTooltip (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+	(scope
+		(var betComponent:dhComponent = "getEntity(_entityId).bet")
+		(var amount:number = "betComponent.amount ?: 0" (event "betComponent.evAmountChanged"))
+
+		(struct bettingInfo = PULL_BETTING_INFO(_betName = "betComponent.betName"))
+		(struct bettingPrice = PULL_PRICE(
+				_entityId = "toString(betComponent.betID)"
+				_actionId = "betComponent.priceAction"
+				_currency = "betComponent.currency"
+			)
+		)
+	)
+	(style (width = 340px))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+
+		(element TooltipSystemHeaderWithIconAndText
+			_headerIconType = "SC.Ui_styles.TOOLTIP_SYSTEM_HEADER_ICON_TYPE.BETTING"
+			_data = "{ bettingType: betComponent.type, rarity: betComponent.rarity }"
+			_imageHeight = 80px
+			_imageWidth = 80px
+			_headerText = "bettingInfo.title"
+			_subheaderText = "'IDS_BETTING_RARITY_' + SC.Common.UNIFIED_ITEM_RARITY.VALUE_TO_NAME[betComponent.rarity] + '_TITLE_FULL'"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element TooltipSystemCounterLine
+					_title = 'IDS_CURRENCY_IN_STOCK_COLON'
+					_count = "amount"
+					_isAutoWidth = true
+				)
+			)
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element TooltipSystemPriceTagLine
+					_title = 'IDS_COST_COLON'
+					_isAutoWidth = true
+					_priceInfo = "bettingPrice.info"
+				)
+			)
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
+			_text = 'IDS_BETTING_ITEM_TOOLTIP_MOUSE_INSTRUCTION'
+		)
+	)
+)
+
+(def element BettingCard ()
+	(scope
+		(struct stageSize = STAGE_SIZE())
+
+		(var bettingComponent:dhComponent = "getSingleComponent(CC.betting)")
+		(var selectedBetID:number = "bettingComponent.selectedBetID" (event "bettingComponent.evSelectedBetIDChanged"))
+
+		(var betActiveCollection:dhCollection = "getCollectionByPath(CC.bet, 'active')")
+		(var isBetBasketFull:bool = "betActiveCollection.length >= SC.Common.BETTING.ACTIVE_SLOTS_COUNT")
+
+		(var betEntity:dhEntity = "getPrimaryEntity(CC.bet, selectedBetID)")
+		(var betComponent:dhComponent = "betEntity.bet")
+		(var isBetActive:bool = "betEntity.hasComponent(CC.activeBet)")
+		(var amount:number = "betComponent.amount ?: 0" (event "betComponent.evAmountChanged"))
+		(var canBuy:bool = "betComponent.canBuy" (event "betComponent.evCanBuyChanged"))
+
+		(struct bettingPrice = PULL_PRICE(
+				_entityId = "toString(betComponent.betID)"
+				_actionId = "betComponent.priceAction"
+				_currency = "betComponent.currency"
+			)
+		)
+
+		(var isBetPurchased:bool = "amount > 0")
+
+		(var accountResourceComponent:dhComponent =	"getSingleComponent(CC.accountResource)")
+		(var accountCurrencyAmount:number = "accountResourceComponent[bettingPrice.info.currency] ?: 0"	(event "accountResourceComponent.evChangedGold")
+																										(event "accountResourceComponent.evChangedCredit")
+																										(event "accountResourceComponent.evChangedFreeXP")
+																										(event "accountResourceComponent.evChangedEliteXP")
+																										(event "accountResourceComponent.evChangedSteel")
+																										(event "accountResourceComponent.evChangedCoal")
+																										(event "accountResourceComponent.evChangedParagonXP"))
+		(var isDeficit:bool = "accountCurrencyAmount < bettingPrice.info.finalPrice")
+
+		(var warningReasons:str = "	isBetPurchased && isBetBasketFull		? 'IDS_BETTING_BUTTON_ACTIVATE_WARNING_MAX_BET_LIMIT' :
+									isBetPurchased && isBetActive			? 'IDS_BETTING_BUTTON_ACTIVATE_WARNING_SAME_BET' :
+									!isBetPurchased && isDeficit			? 'IDS_BETTING_BUTTON_PURCHASE_DEFICIT'
+																			: ''")
+	)
+	(bind visible "selectedBetID != SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+	(class $Fullsize)
+
+	(block
+		(class $FullsizeAbsolute)
+
+		(element BlurMapRoundedWithLayerContrastPanel)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.DARK_BLUE")
+				(borderRadius = "XS")
+				(alpha = 0.3)
+			)
+		)
+
+		(block
+			(style
+				(position = "absolute")
+				(width = 100%)
+				(height = 200px)
+				(backgroundSize = "cover")
+				(bind backgroundImage "'url:../betting/bg_card/' + toLower(SC.Common.UNIFIED_ITEM_RARITY.VALUE_TO_NAME[betComponent.rarity]) + '.png'")
+			)
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundImage = 'url:../service_kit/frames/one_pixel_frame_rounded.png')
+				(scale9grid = 6)
+				(alpha = 0.4)
+			)
+		)
+	)
+
+	(block
+		(class $Fullsize)
+		(style
+			(paddingTop = "SXS")
+			(paddingBottom = "SXS")
+		)
+
+		(block
+			(macro DETAILED_CARD_ELEMENTS_APPEAR_ANIMATION_BY_ID "selectedBetID" 0)
+			(style
+				(width = 100%)
+				(paddingLeft = "{1280:SXS, 1920:MS}")
+				(paddingRight = "{1280:SXS, 1920:MS}")
+			)
+
+			(block
+				(style (marginBottom = "S"))
+				(element BettingStereotypeWithText
+					_entityId = "betEntity.id"
+					_size = "stageSize.height > 800 ? SC.Ui_styles.SIZE.MEDIUM : SC.Ui_styles.SIZE.SMALL"
+					_textSize = "SC.Ui_styles.SIZE.LARGE"
+				)
+			)
+
+			(element HorizontalDividerTwoPx)
+		)
+
+		(scrollArea
+			(class $Fullsize)
+			(style (backgroundColor = "NO_COLOR"))
+
+			(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+				_singleStep = "150"
+				_wheelScrollAcceleration = "0.8"
+				_isContrastScrollBar = "true"
+				_hasVerticalBorderOffset = "true"
+				_hasHorizontalBorderOffset = "true"
+			)
+
+			(content
+				(macro DETAILED_CARD_ELEMENTS_APPEAR_ANIMATION_BY_ID "selectedBetID" 1)
+
+				(style
+					(width = 100%)
+					(paddingTop = "SXS")
+					(paddingLeft = "{1280:SXS, 1920:MS}")
+					(paddingRight = "{1280:SXS, 1920:MS}")
+					(vgap = "SXS")
+				)
+
+				(element SseTaskDescription
+					_isBetting = true
+					_textClass = '$TextDefaultNM'
+					_conditionId = "betComponent.conditions"
+				)
+
+				(tf
+					(class $TextDefaultNM)
+					(style (alpha = "TA"))
+					(bind text "subst('IDS_BETTING_BATTLES_PER_TRY_COLON', [], { _amount: betComponent.battles })")
+				)
+
+				(element HorizontalDividerTwoPx)
+
+				(element PriceTagWithLabel
+					_label = 'IDS_COST_COLON'
+					_showDiscountTag = true
+					_priceInfo = "bettingPrice.info"
+				)
+
+				(tf
+					(class $TextDefaultNM)
+					(style (alpha = "TA"))
+					(bind text "subst('IDS_BETTING_TRIES', [], { _amount: betComponent.tries })")
+				)
+
+				(tf
+					(class $TextDefaultNM)
+					(style (alpha = "TA"))
+					(bind text "subst('IDS_BETTING_IN_STOCK', [], { _amount: amount })")
+				)
+
+				(element HorizontalDividerTwoPx)
+
+				(element SseConditions
+					_conditionId = "betComponent.conditions"
+				)
+
+				(element HorizontalDividerTwoPx)
+
+				(tf
+					(class $TextDefaultNM)
+					(style
+						(width = 100%)
+						(alpha = "TA")
+					)
+					(text = 'IDS_BETTING_REWARDS_LIST_TITLE')
+				)
+
+				(block
+					(style (width = 100%))
+					(controller $Repeat renderer='RewardContainerTooltipItem'
+						(bind count "betComponent.rewards.length")
+						(args
+							_reward = "getEntity(betComponent.rewards[$index]).rewardComponent"
+						)
+					)
+				)
+			)
+			(bindcall scrollToBegin (bind trigger "selectedBetID"))
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(marginTop  = "SXS")
+				(align = "center")
+			)
+
+			(element DefaultButton
+				_width = 180px
+				_focusIndex = 1
+				_defaultFocused = true
+				_enabled = "!toBool(warningReasons) && (isBetPurchased || canBuy)"
+				_label = "isBetPurchased	? 'IDS_BETTING_BUTTON_ACTIVATE'
+											: 'IDS_BETTING_BUTTON_PURCHASE'"
+				_name = "isBetPurchased	? 'btn_bet_activate'
+										: 'bt_bet_purchase'"
+				_methods = "[
+					isBetPurchased	?
+						{
+							type: 'inputMapping.onAction',
+							name: 'activateBetting',
+							args: { bettingID: selectedBetID }
+						} :
+						{
+							type: 'inputMapping.onRequest',
+							name: 'openBettingPurchaseMW',
+							args: { }
+						}
+				]"
+			)
+
+			(controller $Tooltip
+				(bind enabled "warningReasons")
+				(renderer = 'BettingWarningTooltip')
+				(args
+					_isPriceTagVisible = "!isBetPurchased && isDeficit"
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+					_text = "warningReasons"
+					_priceInfo = " {
+						finalPrice: bettingPrice.info.finalPrice - accountCurrencyAmount,
+						currency: bettingPrice.info.currency
+					}"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+			)
+		)
+	)
+)
+
+(def element BettingWarningTooltip (	_isPriceTagVisible:bool = false,
+										_text:str = '',
+										_unifiedStatus:str = '',
+										_priceInfo:dict = {})
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		_width = auto
+		(controller $Instance renderer='StatusLine'
+			(bind enabled "!_isPriceTagVisible")
+			(args
+				_text = "_text"
+				_unifiedStatus = "_unifiedStatus"
+				_textClass = '$TextDefaultNM'
+				_leading = -3
+				_width = auto
+				_maxWidth = 270
+			)
+		)
+
+		(controller $Instance renderer='PriceTagWithLabel'
+			(bind enabled "_isPriceTagVisible")
+			(args
+				_label = "_text"
+				_priceInfo = "_priceInfo"
+				_isDeficit = true
+			)
+		)
+	)
+)
+
+
+(def element BettingPostBattleTaskItem (_bettingEntityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+										_selectedId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
+	(scope
+		(var bettingEntity:dhEntity = "getEntity(_bettingEntityId)")
+		(var betting:dhComponent = "bettingEntity.bettingPersistent")
+		(var activeBet:dhComponent = "bettingEntity.activeBet")
+		(var betStateFlag:number = "activeBet.state")
+		(var conditionId:number = "bettingEntity.sseTask.conditions[0]")
+		(var isSingleBattle:bool = "betting.battles == 1")
+
+		(struct bettingState = GET_BETTING_STATE(_stateFlag = "betStateFlag"))
+		(var isProgressVisible:bool = "!bettingState.isCompletedFlag && !isSingleBattle && betting.isApplicable")
+		(var isStateIconShown:bool = "bettingState.isCompletedFlag || !betting.isApplicable")
+
+		(var betStatusInfo:dict = "	!betting.isApplicable			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																		text: 'IDS_BETTING_TRIES_STATUS_UNAVAILABLE'} :
+									bettingState.isCompletedFlag	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK,
+																		text: 'IDS_TASK_COMPLETED'}
+																	: { }")
+
+		(struct blurOptionPref = GET_PREF_BOOL(_option = "'graphics.GUI.blur'"))
+		(struct uiContrastOptionPref = GET_PREF_BOOL(_option = "'graphics.GUI.contrast'"))
+
+		(struct mouseHandler = MOUSE_HANDLER())
+		(var isSelected:bool = "_bettingEntityId == _selectedId")
+		(var backgroundState:number = "	isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+										mouseHandler.mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
+										mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+																: SC.Ui_styles.BUTTON_STATE.UP")
+	)
+	(bind name "'chosen_task_' + betting.betID")
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(macro STRUCT_DISPATCH_HANDLER
+		_mouseHandler = "mouseHandler"
+		_dispatchedEv = "!isSelected ? 'evBroadcastSelectedItemUpwards' : ''"
+		_dispatchParams = "{ sseId: _bettingEntityId }"
+	)
+
+	(style
+		(height = 82px)
+		(width = "{ 1280:332px, 1920:448px }")
+	)
+
+	(block
+		(class $FullsizeAbsolute)
+		(style (backgroundColor = "NO_COLOR"))
+
+		(block
+			(class $FullsizeAbsolute)
+			(element BlurMapRoundedWithContrastPanel)
+		)
+
+		(block
+			(class $FullsizeAbsolute)
+			(element SseCardInteractiveBackground
+				_state = "backgroundState"
+			)
+		)
+	)
+
+	(hblock
+		(style
+			(width = 100%)
+			(paddingLeft = "SXS")
+			(paddingRight = "SXS")
+			(bind alpha "isStateIconShown ? 0.5 : 1")
+		)
+
+		(block
+			(style
+				(marginTop = 11px)
+				(marginRight = "M")
+			)
+			(element BettingStereotypeIcon
+				_type = "betting.type"
+				_rarity = "betting.rarity"
+				_customSize = 60px
+			)
+
+			(controller $Tooltip
+				(renderer = 'PostBattleBettingTooltip')
+				(args
+					_entityId = "_bettingEntityId"
+					_isRewardsBlockVisible = false
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+			)
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(marginTop = "S")
+			)
+
+			(element BettingInfoTitle
+				_betName = "betting.betName"
+				_rarity = "betting.rarity"
+				_isAutoWidth = false
+			)
+
+			(block
+				(style
+					(width = 100%)
+					(bind marginTop "isProgressVisible ? S : SXS")
+				)
+				(controller $Instance renderer='SseProgress'
+					(bind enabled "isProgressVisible")
+					(args
+						_sseEntityId = "_bettingEntityId"
+						_conditionId = "conditionId"
+					)
+				)
+				(controller $Instance renderer='StatusLine'
+					(bind enabled "toBool(betStatusInfo)")
+					(args
+						_unifiedStatus = "betStatusInfo.unifiedStatus"
+						_text = "betStatusInfo.text"
+					)
+				)
+			)
+		)
+
+		(block
+			(style
+				(marginTop = 20px)
+				(marginLeft = "{1280:S, 1920:M}")
+			)
+			(element RewardCategory
+				_rewardCategory = "bettingEntity.sseTask.rewardCategory"
+				_isRewardActive = false
+			)
+
+			(controller $Tooltip
+				(renderer = 'BettingRewardsTooltip')
+				(args
+					_rewards = "bettingEntity.sseTask.rewards"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+			)
+		)
+	)
+)

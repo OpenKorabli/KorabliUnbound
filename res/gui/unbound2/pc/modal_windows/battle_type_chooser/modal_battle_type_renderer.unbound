@@ -78,6 +78,7 @@
 (def element BattleTypeCard (_cardHeight:number, _cardWidth:number, _cardEventHeight:number, _size:number, _battleTypeEntity:dhEntity, _currentAccountLevel:number)
 	(scope
 		(event evBattleTypeSelected)
+		(event evScheduleButtonStateChanged)
 
 		(struct mouseHandler = MOUSE_HANDLER())
 
@@ -131,17 +132,24 @@
 		(var operationBattleComponent:dhComponent =	"_battleTypeEntity.operation")
 		(var operationIconName:str = "operationBattleComponent.customIconName ?: SC.Common.BATTLE_TYPES.PVE_BATTLE" (event "operationBattleComponent.evStatusChanged"))
 
-		(var battleName:str = "	isEventBattle	?	eventBattleName :
-								isPVEBattle		?	operationIconName
-												:	battleType")
+		(var isArcadeBattle:bool = "eventBattleComponent.isArcade")
+		(var battleName:str = "	isEventBattle || isArcadeBattle	?	eventBattleName :
+								isPVEBattle						?	operationIconName
+																:	battleType")
+
+		(var battleTypeImage:str = "isArcadeBattle ? SC.Common.BATTLE_TYPES.ARCADE_BATTLE : battleName")
 
 		
-		(var battleHeaderIDS:str = "isEventBattle	?	'IDS_' + eventBattleName:
-									isPVEBattle		?	'IDS_' + operationBattleComponent.gpName + '_NAME'
-													:	'IDS_' + battleType")
-		(var battleTypeSubheader:str = "isEventBattle	?	'IDS_' + eventBattleName + '_SUBHEADER' :
-										isPVEBattle		?	'IDS_' + operationIconName + '_SUBHEADER'
-														:	'IDS_' + battleType + '_SUBHEADER'")
+		(var battleTypeHeaderIDS:str = "isEventBattle	?	'IDS_' + eventBattleName:
+										isPVEBattle		?	'IDS_' + operationBattleComponent.gpName + '_NAME'
+														:	'IDS_' + battleType")
+		(var battleHeaderIDS:str = "	isArcadeBattle	?	subst('IDS_SUBST_ARCADEBATTLE', [], { eventBattleName: tr('IDS_' + eventBattleName)})
+														:	battleTypeHeaderIDS")
+
+		(var battleTypeSubheader:str = "	isArcadeBattle	?	'IDS_ARCADEBATTLE_SUBHEADER' :
+											isEventBattle	?	'IDS_' + eventBattleName + '_SUBHEADER' :
+											isPVEBattle		?	'IDS_' + operationIconName + '_SUBHEADER'
+															:	'IDS_' + battleType + '_SUBHEADER'")
 
 		
 		(struct serverTime = SERVER_TIME())
@@ -162,7 +170,6 @@
 
 		
 		(var cardActiveHoverAlpha:number = "BATTLETYPE_CARD_HOVER_ALPHA[backgroundState] ?: 0")
-		(var cardRulesAndRestrictionsAlpha:number = "BATTLETYPE_CARD_RULES_ALPHA[backgroundState]")
 
 		
 		(struct trainingFeature = FEATURES(_state="SC.Common.ACCOUNT_FEATURE.TRAINING_BATTLE"))
@@ -203,6 +210,11 @@
 																											SC.Context_guiding_tip.TIP_TYPE.COMPETITIVE_FINAL,
 																											SC.Context_guiding_tip.TIP_TYPE.COMPETITIVE_FINAL_REPEAT,
 																											SC.Context_guiding_tip.TIP_TYPE.TRIALS_ONBOARDING_CHOOSE_BATTLE_TYPE ]"))
+
+		
+		
+		(var isArcadeScheduleAction:bool = false)
+		(bind isArcadeScheduleAction "$event.isArcadeScheduleAction" init=false watch=false (event "evScheduleButtonStateChanged"))
 	)
 
 	(bind name "isTrialBattletype		?	'typeItemTrial'
@@ -234,13 +246,13 @@
 	(macro STRUCT_CLICK_HANDLER
 		_enabled = "isSelectableBattleType"
 		_mouseHandler = "mouseHandler"
-		_methods = "[{	type: !isTrialBattletype && !isTrainingBattletype ? 'inputMapping.onAction' : '',
+		_methods = "[{	type: !isTrialBattletype && !isTrainingBattletype && !isArcadeScheduleAction ? 'inputMapping.onAction' : '',
 						name: 'setBattleType',
 						args: { battleType: battleType, battleTypeGameParamId: battleTypeGameParamId }},
-					{	type: !isBattleTypeSelected ? 'inputMapping.onAction' : '',
+					{	type: !isBattleTypeSelected && !isArcadeScheduleAction ? 'inputMapping.onAction' : '',
 						name: 'PVEScriptsProxy.changeEnterMatchmaker',
 						args: { enterMatchmaker: true } },
-					{	type: !isBattleTypeSelected ? 'inputMapping.onRequest' : '',
+					{	type: !isBattleTypeSelected && !isArcadeScheduleAction ? 'inputMapping.onRequest' : '',
 						name: 'setSplashScreenViewed',
 						args: { clickedButtonType: 'ingame' }},
 					# Training
@@ -258,7 +270,7 @@
 						name: 'makeSeen',
 						args: { entityId: _battleTypeEntity.id }},
 					# Close battlechooser
-					{	type: !isTrialBattletype && !isTrainingBattletype ? 'inputMapping.onRequest' : '',
+					{	type: !isTrialBattletype && !isTrainingBattletype && !isArcadeScheduleAction ? 'inputMapping.onRequest' : '',
 						name: 'closeModalSelectBattleType',
 						args: {}} ]"
 	)
@@ -319,7 +331,7 @@
 			(bind width "isSmallScreenSize ? 100px : 120px")
 			(bind right "isSmallScreenSize ? SXS : MS")
 			(bind bottom "isSmallScreenSize ? SXS : MS")
-			(bind backgroundImage "'url:../service_kit/battle_types/' + battleName + '_big.png'")
+			(bind backgroundImage "'url:../service_kit/battle_types/' + battleTypeImage + '_big.png'")
 			(macro DESATURATION_BATTLE_TYPE "isSelectableBattleType")
 		)
 	)
@@ -335,6 +347,7 @@
 				_isBattleTypeSelected = "isBattleTypeSelected"
 				_isSelectableBattleType = "isSelectableBattleType"
 				_buttonText = "isTrainingBattletype || isTrialBattletype ? 'IDS_GOTO' : 'IDS_CHOOSE'"
+				_isArcadeBattle = "isArcadeBattle"
 			)
 		)
 	)
@@ -618,10 +631,17 @@
 		(var isEventBattle:bool = "battleType == SC.Common.BATTLE_TYPES.EVENT_BATTLE")
 		(var isTrainingBattletype:bool = "battleType == SC.Common.BATTLE_TYPES.TRAINING_BATTLE")
 		(var isTrialBattleType:bool = "battleType == SC.Common.BATTLE_TYPES.TRIAL_BATTLE")
+		(var isArcadeBattleType:bool = "battleType == SC.Common.BATTLE_TYPES.ARCADE_BATTLE")
 		(var isPVEBattleType:bool = "battleType == SC.Common.BATTLE_TYPES.PVE_BATTLE")
+
+		(var teamSizeStr:str = "isArcadeBattleType	?	'IDS_FORMAT_EVENTBATTLE_' + _battleName
+													:	isEventBattle	?	'IDS_FORMAT_EVENTBATTLE_' + _battleName
+																		:	teamSize + '×' + teamSize")
 
 		(var isSpaceAprilFeatures:bool = "_battleName == 'PCVE031'")
 		(var isDeathmatch:bool = "_battleName == 'PCVE035'")
+		(var isWaffentrager:bool = "_battleName == 'PCVE034'")
+		(var isRareBeast:bool = "_battleName == 'PCVE036'")
 	)
 
 	(style (width = 100%))
@@ -648,7 +668,7 @@
 			(bind visible "!isTrainingBattletype && !isPVEBattleType && !isTrialBattleType")
 			(bind class "_isSmallScreenSize ? '$TextDefaultBold14NM' : '$TextDefaultBoldNM'")
 			(style (alpha = "TA"))
-			(bind text "isEventBattle ? 'IDS_FORMAT_EVENTBATTLE_' + _battleName : teamSize + '×' + teamSize")
+			(bind text "teamSizeStr")
 		)
 
 		
@@ -756,10 +776,10 @@
 
 		
 		(block
-			(style (bind marginLeft "isSpaceAprilFeatures ? S : 0px"))
+			(style (bind marginLeft "isSpaceAprilFeatures || isWaffentrager || isRareBeast ? S : 0px"))
 
 			(controller $Instance renderer='BattleModeSpecificsModifierItem'
-				(bind enabled "isSpaceAprilFeatures")
+				(bind enabled "isSpaceAprilFeatures || isWaffentrager || isRareBeast")
 				(args
 					_type = "BATTLE_SPECIFICS.SPECIAL_SHIP"
 					_size = "_isSmallScreenSize ? SIZE.SMALL : SIZE.MEDIUM"
@@ -769,10 +789,10 @@
 
 		
 		(block
-			(style (bind marginLeft "isSpaceAprilFeatures || isDeathmatch ? S : 0px"))
+			(style (bind marginLeft "isSpaceAprilFeatures || isDeathmatch || isWaffentrager || isRareBeast? S : 0px"))
 
 			(controller $Instance renderer='BattleModeSpecificsModifierItem'
-				(bind enabled "isSpaceAprilFeatures || isDeathmatch")
+				(bind enabled "isSpaceAprilFeatures || isDeathmatch || isWaffentrager || isRareBeast")
 				(args
 					_type = "BATTLE_SPECIFICS.RESPAWN"
 					_size = "_isSmallScreenSize ? SIZE.SMALL : SIZE.MEDIUM"
@@ -794,6 +814,8 @@
 		(var isPVEBattleType:bool = "battleType == SC.Common.BATTLE_TYPES.PVE_BATTLE")
 		(var isSpaceAprilFeatures:bool = "_battleName == 'PCVE031'")
 		(var isDeathmatch:bool = "_battleName == 'PCVE035'")
+		(var isWaffentrager:bool = "_battleName == 'PCVE034'")
+		(var isRareBeast:bool = "_battleName == 'PCVE036'")
 	)
 
 	(style
@@ -946,7 +968,7 @@
 			(style (width = 100%))
 
 			(controller $Instance renderer='BattleModeSpecificsModifierLineItem'
-				(bind enabled "isSpaceAprilFeatures")
+				(bind enabled "isSpaceAprilFeatures || isWaffentrager || isRareBeast")
 				(args
 					_type = "BATTLE_SPECIFICS.SPECIAL_SHIP"
 					_size = "_isSmallScreenSize ? SIZE.SMALL : SIZE.MEDIUM"
@@ -958,7 +980,7 @@
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer='BattleModeSpecificsModifierLineItem'
-				(bind enabled "isSpaceAprilFeatures || isDeathmatch")
+				(bind enabled "isSpaceAprilFeatures || isDeathmatch || isWaffentrager || isRareBeast")
 				(args
 					_type = "BATTLE_SPECIFICS.RESPAWN"
 					_size = "_isSmallScreenSize ? SIZE.SMALL : SIZE.MEDIUM"

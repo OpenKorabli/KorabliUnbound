@@ -12,6 +12,7 @@
 	'IDS_BATTLE_STATS_TEAM_REPORT',
 	'IDS_BATTLE_STATS_DETAILED_REPORT',
 	'IDS_BATTLE_STATS_CREDITS_AND_EXP',
+	'IDS_BATTLE_STATS_BEST_PLAYERS',
 ])
 
 (def constant BATTLE_RESULTS_TAB_NAMES_BY_GAME_MODE {
@@ -25,10 +26,15 @@
 
 (def element BattleResultsPlayersTable (_teamResults:dict, _gameData:dict, _personal:dict, _complaintsAvailable:bool)
 	(scope
+		(event evShowEnemyTeam)
 		(var isAsymmetricTeams:bool = "_teamResults.listEnemies.length > 0 && _teamResults.listAllied.length != _teamResults.listEnemies.length")
 		(var isAllyTeamBigger:bool = "isAsymmetricTeams && _teamResults.listAllied.length > _teamResults.listEnemies.length")
 		(var isEnemyTeamBigger:bool = "isAsymmetricTeams && _teamResults.listAllied.length < _teamResults.listEnemies.length")
+
+		(var isEnemyTeamShown:bool = false watch=false)
+		(bind isEnemyTeamShown true init=false (event "evShowEnemyTeam"))
 	)
+	(dispatch evShowEnemyTeam delay=0.07 reset=true on='addedToStage')
 
 	(style
 		(flow = "horizontal")
@@ -37,19 +43,32 @@
 	(block
 		(style
 			(bind height "isEnemyTeamBigger ? 100% : auto")
-			(marginRight = 1px)
+			(marginRight = "{1280:XS, 1920:MS}")
 		)
 		(element BattleResultsPlayersTableHeader
 			_isChallenge = "_gameData.game_mode == SC.Battle.GAME_MODE.BATTLE_CHALLENGES"
 		)
 		(block
-			(controller $Repeat	renderer='BattleResultsPlayersTableRow'
-				(bind count "_teamResults.listAllied.length")
-				(args
-					_data = "_teamResults.listAllied[$index]"
-					_personal = "_personal"
-					_gameData = "_gameData"
-					_complaintsAvailable="_complaintsAvailable"
+			(block
+				(class $FullsizeAbsolute)
+				(style
+					(backgroundColor = "C_DARK")
+					(alpha = 0.15)
+					(borderRadiusBottomLeft = "XS")
+					(borderRadiusBottomRight = "XS")
+				)
+			)
+
+			(block
+				(controller $Repeat	renderer='BattleResultsPlayersRowWithDelayedRender'
+					(bind count "_teamResults.listAllied.length")
+					(args
+						_data = "_teamResults.listAllied[$index]"
+						_gameData = "_gameData"
+						_personal = "_personal"
+						_complaintsAvailable="_complaintsAvailable"
+						_isLast = "$index == _teamResults.listAllied.length - 1"
+					)
 				)
 			)
 		)
@@ -69,26 +88,37 @@
 			(bind height "isAllyTeamBigger ? 100% : auto")
 		)
 		(block
-			(style
-				(width = 100%)
-			)
+			(style (width = 100%))
 			(controller $Instance renderer='BattleResultsPlayersTableHeader'
 				(bind enabled "_teamResults.listEnemies.length > 0 && _gameData.game_mode != SC.Battle.GAME_MODE.PVE")
 				(args
-					_isReversed = true
+					_isEnemy = true
 					_isChallenge = "_gameData.game_mode == SC.Battle.GAME_MODE.BATTLE_CHALLENGES"
 				)
 			)
 		)
 
 		(block
-			(controller $Repeat	renderer='BattleResultsPlayersTableRow'
-				(bind count "_teamResults.listEnemies.length")
-				(args
-					_data = "_teamResults.listEnemies[$index]"
-					_gameData = "_gameData"
-					_isReversed = true
-					_complaintsAvailable="_complaintsAvailable"
+			(block
+				(class $FullsizeAbsolute)
+				(style
+					(backgroundColor = "C_DARK")
+					(alpha = 0.15)
+					(borderRadiusBottomLeft = "XS")
+					(borderRadiusBottomRight = "XS")
+				)
+			)
+
+			(block
+				(controller $Repeat	renderer='BattleResultsPlayersRowWithDelayedRender'
+					(bind enabled "isEnemyTeamShown")
+					(bind count "_teamResults.listEnemies.length")
+					(args
+						_data = "_teamResults.listEnemies[$index]"
+						_gameData = "_gameData"
+						_complaintsAvailable="_complaintsAvailable"
+						_isLast = "$index == _teamResults.listEnemies.length - 1"
+					)
 				)
 			)
 		)
@@ -103,43 +133,107 @@
 	)
 )
 
+(def element BattleResultsPlayersTableContent (	_playersData:array,
+												_gameData:dict,
+												_personal:dict = {},
+												_complaintsAvailable:bool = true,
+												_indexInTable:number = null)
+
+	(controller $Repeat	renderer='BattleResultsPlayersRowWithDelayedRender'
+		(bind count "_playersData.length")
+		(args
+			_data = "_playersData[$index]"
+			_gameData = "_gameData"
+			_complaintsAvailable="_complaintsAvailable"
+			_isLast = "$index == _playersData.length - 1"
+			_personal = "_personal"
+			_indexInTable = "_indexInTable"
+		)
+	)
+)
+
+(def element BattleResultsPlayersRowWithDelayedRender (	_data:dict,
+														_gameData:dict,
+														_personal:dict = {},
+														_complaintsAvailable:bool = true,
+														_indexInTable:number = null,
+														_isLast:bool = false)
+	(scope
+		(var isRowEnabled:bool = false)
+
+		(controller $Animation		
+			(bindcall play
+				delay = "$index * 0.03"
+				duration = "0.001"
+				from	 = "{ isRowEnabled: false }"
+				to		 = "{ isRowEnabled: true }"
+				init	 = true
+				watch	 = false
+			)
+		)
+	)
+
+	(controller $Instance	renderer='BattleResultsPlayersTableRow'
+		(bind enabled "isRowEnabled")
+		(args
+			_data = "_data"
+			_gameData = "_gameData"
+			_complaintsAvailable="_complaintsAvailable"
+			_isLast = "_isLast"
+			_personal = "_personal"
+			_indexInTable = "_indexInTable"
+		)
+	)
+)
+
 (def element BattleResultsPlayersWithoutTeamTable (_resultPlayers:array, _gameData:dict, _personal:dict, _complaintsAvailable:bool)
 	(element BattleResultsPlayersTableHeader
 		_isDeathmatch = "_gameData.game_mode == SC.Battle.GAME_MODE.DEATHMATCH"
 	)
 
 	(block
-		(controller $Repeat	renderer='BattleResultsPlayersTableRow'
-			(bind count "_resultPlayers.length")
-			(args
-				_data = "_resultPlayers[$index].playerData"
-				_personal = "_personal"
-				_gameData = "_gameData"
-				_complaintsAvailable = "_complaintsAvailable"
-				_isBigTable = true
-				_indexInTable = "$index"
-				_resultPlayers = "_resultPlayers"
+		(block
+			(class $FullsizeAbsolute)
+			(style
+				(backgroundColor = "C_DARK")
+				(alpha = 0.15)
+				(borderRadiusBottomLeft = "XS")
+				(borderRadiusBottomRight = "XS")
+			)
+		)
+
+		(block
+			(controller $Repeat	renderer='BattleResultsPlayersTableRow'
+				(bind count "_resultPlayers.length")
+				(args
+					_data = "_resultPlayers[$index].playerData"
+					_personal = "_personal"
+					_gameData = "_gameData"
+					_complaintsAvailable = "_complaintsAvailable"
+					_isBigTable = true
+					_indexInTable = "$index"
+					_resultPlayers = "_resultPlayers"
+				)
 			)
 		)
 	)
 )
 
-(def element BattleResultsPlayersTableHeader (_isReversed:bool = false, _isChallenge:bool = false, _isDeathmatch:bool = false)
+(def element BattleResultsPlayersTableHeader (_isEnemy:bool = false, _isDeathmatch:bool = false, _isChallenge:bool = false)
 	(scope
 		(struct teamName = GET_TEAM_NAME(_isParticipants="_isChallenge || _isDeathmatch"))
 	)
 
 	(style
-		(flow = "_isReversed ? reverse_horizontal : horizontal")
 		(width = 100%)
 		(height = "LINE_HEIGHT")
 		(align = "middle")
-
+		(flow = "horizontal")
 		(borderRadiusTopLeft = "XS")
 		(borderRadiusTopRight = "XS")
 
 		(bind backgroundColor "	_isDeathmatch 	? C_EVENT_HEADER :
-								_isReversed 	? C_ENEMY_HEADER
+								_isEnemy 		? C_ENEMY_HEADER
 												: C_ALLY_HEADER"
 		)
 	)
@@ -152,7 +246,7 @@
 			(alpha = "TA")
 		)
 
-		(bind text "_isReversed ? teamName.bravoTeamName : teamName.alphaTeamName")
+		(bind text "_isEnemy ? teamName.bravoTeamName : teamName.alphaTeamName")
 	)
 
 	(block 
@@ -309,7 +403,7 @@
 		(style
 			(width = "PBS_COLUMN_EMOJI_WIDTH")
 			(height = 100%)
-			(align = "_isReversed ? left : right")
+			(align = "right")
 		)
 
 		(block
@@ -342,11 +436,11 @@
 (def element BattleResultsPlayersTableRow (	_data:dict,
 											_gameData:dict,
 											_personal:dict = {},
-											_isReversed:bool = false,
 											_complaintsAvailable:bool = true,
 											_isBigTable:bool = false,
 											_indexInTable:number = null,
-											_resultPlayers:array = [])
+											_resultPlayers:array = [],
+											_isLast:bool = false)
 	(scope
 		(event evMenuItemClicked)
 
@@ -371,6 +465,7 @@
 
 		(var playerEntity:dhEntity = "getPrimaryEntity(CC.accountSimple, _data.player.dbId)")
 		(var pureName:str = "playerEntity.accountName.name" (event "playerEntity.accountName.evChanged"))
+		
 		(var isPlayerDeletedByGDPR:bool = "playerEntity.accountSimple.suspended" (event "playerEntity.accountSimple.evSuspendedChanged")) 
 		(var divisionSign:number = "_data.divisionSign ?: 0")
 
@@ -400,8 +495,9 @@
 		(var alphaOfPlayerName:number = "_data.player.isAbuser && !_data.isInSameDivision ? 1 : alphaOfShip")
 
 		(var isShipMasteryVisible:bool = "_data.player.masteryRank && (isIn(battleType, SC.Common.BATTLE_TYPES.MASTERY_RANK_AVAILABLE) || isDeathmatch)")
+		(var isShipMasteryTooltipVisible:bool = "isShipMasteryVisible && _data.player.masteryTier")
 		(var isRankIconVisible:bool = "_personal.rankNew || _data.player.rank")
-		(var isRatingIconVisible:bool = "_personal.ratingInfo.newLeagueName != RATING_LEAGUE_NAME_NONE || _data.player.ratingBattlesLeagueName != RATING_LEAGUE_NAME_NONE")
+		(var isRatingIconVisible:bool = "(_data.player.is_self ? _personal.ratingInfo.newLeagueName : _data.player.ratingBattlesLeagueName) != RATING_LEAGUE_NAME_NONE")
 		(var personalRatingLeagueProgress:number = "_personal.ratingInfo.newLeagueProgress ?: 1")
 		(var dataRatingLeagueProgress:number = "_data.player.ratingBattlesLeagueProgress ?: 1")
 
@@ -425,6 +521,8 @@
 		(var emojiTotalCount:number = "emojiPlayerInfoComponent.totalCount ?: 0" (event "emojiPlayerInfoComponent.evTotalCountChanged"))
 
 		(var isVisiblePlaceInStandlings:bool = "isDeathmatch && _indexInTable < LAST_PRIZE_PLACE_IN_DEATHMATCH")
+
+		(var nominationTier:number = "_data.tier ?: SC.Result_screen.PLAYER_NOMINATION_TIERS.NONE")
 	)
 
 	(macro STRUCT_MOUSE_DISPATCHER
@@ -433,16 +531,19 @@
 
 	(style
 		(height = "LINE_HEIGHT")
-		(flow = "_isReversed ? reverse_horizontal : horizontal")
+		(flow = "horizontal")
 	)
 
 	(block
 		(class $LineBackgroundStyle)
 		(style
-			(bind backgroundColor "_data.player.is_self ? SC.Ui_styles.SERVICE_COLORS.WHITE: C_DARK")
-			(bind alpha "	_data.player.is_self	? 0.17 :
-							isStateOfDeath			? 0.15
-													: 0.25")
+			(bind backgroundColor "_data.player.is_self ? SC.Ui_styles.SERVICE_COLORS.WHITE : C_DARK")
+			(bind alpha "	_data.player.is_self 					? 0.17 :
+							isStateOfDeath 							? 0.15
+																	: 0"
+			)
+			(bind borderRadiusBottomLeft "_isLast ? XS : 0px")
+			(bind borderRadiusBottomRight "_isLast ? XS : 0px")
 		)
 	)
 
@@ -452,6 +553,8 @@
 		(style
 			(backgroundColor = "SC.Ui_styles.SERVICE_COLORS.WHITE")
 			(bind alpha "mouseHandler.rollOver ? 0.05 : 0")
+			(bind borderRadiusBottomLeft "_isLast ? XS : 0")
+			(bind borderRadiusBottomRight "_isLast ? XS : 0")
 		)
 
 		(controller $Tooltip
@@ -481,14 +584,16 @@
 
 	
 	(block
-		(bind visible "isVisiblePlaceInStandlings")
+		(bind visible "isVisiblePlaceInStandlings || nominationTier")
 		(class $FullsizeAbsolute)
 		(style
 			(hitTest = false)
-			(alpha = "_indexInTable == 0 ? 0.95 : 0.75")
-			(backgroundImage = "_indexInTable == null ? '' : 'url:../service_kit/battle_results/focus_on_the_best/focus_on_the_best_'+ _indexInTable + '.png'")
+			(alpha = "_indexInTable == 0 || nominationTier == SC.Result_screen.PLAYER_NOMINATION_TIERS.GOLD ? 0.95 : TC")
+			(backgroundImage = "_indexInTable != null 	? 'url:../service_kit/battle_results/focus_on_the_best/focus_on_the_best_'+ _indexInTable + '.png' :
+								nominationTier			? 'url:../service_kit/battle_results/focus_on_the_best/nomination_'+ (nominationTier - 1) + '.png'
+														: ''")
 		)
-		(bind colorTransform "_indexInTable < LAST_PRIZE_PLACE_IN_DEATHMATCH ? BATTLE_RESULT_PLAYER_COLOR_IN_TABLE[_indexInTable] : CT_NONE")
+		(bind colorTransform "	_indexInTable < LAST_PRIZE_PLACE_IN_DEATHMATCH	? BATTLE_RESULT_PLAYER_COLOR_IN_TABLE[_indexInTable] : CT_NONE")
 	)
 
 	
@@ -499,28 +604,14 @@
 			(hitTest = false)
 			(width = "PBS_COLUMN_DIVISIONS_WIDTH")
 			(height = 100%)
-			(align = "center|middle")
+			(align = "middle")
 		)
-		(block
-			(bind visible "battleType != SC.Common.BATTLE_TYPES.RANKED_BATTLE && _data.divisionIndex > 0")
-			(style
-				(width = 19px)
-				(height = 19px)
-				(marginTop = "XXS")
-				(bind backgroundImage "	_data.isDivisionCommander && _data.isInSameDivision ? 'swf:../service_kit/divisions_icons_svg/divisions_icons_svg.swf:division_your_commander' :
-										_data.isInSameDivision 								? 'swf:../service_kit/divisions_icons_svg/divisions_icons_svg.swf:division_your_' + DIVISION_LETTERS_ARRAY[divisionSign]
-																							: 'swf:../service_kit/divisions_icons_svg/divisions_icons_svg.swf:division_another_' + DIVISION_LETTERS_ARRAY[divisionSign]")
-			)
-		)
-
-		(block
-			(bind visible "battleType == SC.Common.BATTLE_TYPES.RANKED_BATTLE && (starEarnCondition || starLossCondition)")
-			(style
-				(width = 19px)
-				(height = 19px)
-				(bind backgroundImage "	starEarnCondition	? 'swf:../service_kit/battle_results_svg/battle_results_svg.swf:icon_rank_star_earn' :
-										starLossCondition	? 'swf:../service_kit/battle_results_svg/battle_results_svg.swf:icon_rank_star_lose'
-															: ''")
+		(controller $Instance renderer='PlayerDivision'
+			(bind enabled "battleType != SC.Common.BATTLE_TYPES.RANKED_BATTLE && _data.divisionIndex > 0")
+			(args
+				_isDivisionLeader = "_data.isDivisionCommander && _data.isInSameDivision"
+				_isSameDivision = "_data.isInSameDivision"
+				_divisionLetter = "DIVISION_LETTERS_ARRAY[divisionSign]"
 			)
 		)
 	)
@@ -529,7 +620,6 @@
 	(hblock
 		(style
 			(hitTest = false)
-			(flow = "_isReversed ? reverse_horizontal : horizontal")
 			(width = "_isBigTable ? { 1280: PBS_COLUMN_NICKNAME_BIG_WIDTH_SM, 	1920: PBS_COLUMN_NICKNAME_BIG_WIDTH }
 								  : { 1280: PBS_COLUMN_NICKNAME_WIDTH_SM, 		1920: PBS_COLUMN_NICKNAME_WIDTH }")
 			(height = 100%)
@@ -581,10 +671,23 @@
 		)
 
 		(block
-			(bind visible "isRankDisplayed")
+			(bind visible "battleType == SC.Common.BATTLE_TYPES.RANKED_BATTLE")
+			(style
+				(width = 19px)
+				(height = 19px)
+				(bind backgroundImage "	starEarnCondition	? 'swf:../service_kit/battle_results_svg/battle_results_svg.swf:icon_rank_star_earn' :
+										starLossCondition	? 'swf:../service_kit/battle_results_svg/battle_results_svg.swf:icon_rank_star_lose'
+															: ''")
+			)
+		)
+
+		(block
+			(bind visible "isRankDisplayed || battleType == SC.Common.BATTLE_TYPES.RANKED_BATTLE")
 			(style
 				(marginRight = "XS")
-				(marginLeft = -3px)
+				(marginLeft = "battleType == SC.Common.BATTLE_TYPES.RANKED_BATTLE ? XS : 0px")
+				(width = "ACCOUNT_BUTTON_ELEMS_WIDTH.RANK_ICON")
+				(height = "ACCOUNT_BUTTON_ELEMS_WIDTH.RANK_ICON")
 			)
 			(controller $Instance renderer='IconRankSmall'
 				(bind enabled "isRankDisplayed")
@@ -596,10 +699,11 @@
 		)
 
 		(block
-			(bind visible "isRatingDisplayed")
+			(bind visible "isRatingDisplayed || battleType == SC.Common.BATTLE_TYPES.RATING_BATTLE")
 			(style
 				(marginRight = "XS")
-				(marginLeft = -3px)
+				(width = "RATING_ICON_SIZE")
+				(height = "RATING_ICON_SIZE")
 			)
 			(controller $Instance renderer='RatingIconSmall'
 				(bind enabled "isRatingDisplayed")
@@ -637,19 +741,19 @@
 	
 	(hblock
 		(style
-			(hitTest = false)
-
 			(width = "_isBigTable ? { 1280: PBS_COLUMN_SHIP_BIG_WIDTH_SM, 	1920: PBS_COLUMN_SHIP_BIG_WIDTH }
 								  : { 1280: PBS_COLUMN_SHIP_WIDTH_SM, 		1920: PBS_COLUMN_SHIP_WIDTH }")
 
 			(height = 100%)
 			(align = "middle")
-			(paddingRight = "_isReversed ? 20px : 0px")
-			(paddingLeft = "_isReversed ? 0px : 20px")
+			(paddingLeft = 20px)
 		)
 
 		(block
-			(style (width = "KEY_TARGET_ICON_SIZE"))
+			(style
+				(hitTest = false)
+				(width = "KEY_TARGET_ICON_SIZE")
+			)
 			(controller $Instance renderer='KeyTargetIcon'
 				(bind enabled "isKeyTargetVisible")
 			)
@@ -657,6 +761,7 @@
 
 		(block
 			(style
+				(bind hitTest "isShipMasteryTooltipVisible")
 				(width = 24px)
 				(marginLeft = "XS")
 				(marginRight = "XXS")
@@ -667,19 +772,36 @@
 				(bind enabled "isShipMasteryVisible")
 				(args
 					_rank = "_data.player.masteryRank"
+					_tier = "_data.player.masteryTier"
 				)
+			)
+
+			(controller $Tooltip
+				(renderer = 'ShipMasteryLeagueTierTooltip')
+				(bind enabled "isShipMasteryTooltipVisible")
+				(args
+					_rank = "_data.player.masteryRank"
+					_tier = "_data.player.masteryTier"
+				)
+				(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 			)
 		)
 
-		(element ShipIconAndLevelAndName
-			_shipIDS =			"shipIDS"
-			_shipLevelRome =	"shipLevelRome"
-			_shipLevelIcon =	"shipLevelIcon"
-			_shipType =			"subType ? toLower(subType): ''"
-			_name =				"_data.player.name"
-			_isDead =			"isStateOfDeath"
-			_alpha =			"alphaOfShip"
-			_playerShipColor =	"playerShipColor"
+		(block
+			(style
+				(hitTest = false)
+				(width = 100%)
+			)
+			(element ShipIconAndLevelAndName
+				_shipIDS =			"shipIDS"
+				_shipLevelRome =	"shipLevelRome"
+				_shipLevelIcon =	"shipLevelIcon"
+				_shipType =			"subType ? toLower(subType): ''"
+				_name =				"_data.player.name"
+				_isDead =			"isStateOfDeath"
+				_alpha =			"alphaOfShip"
+				_playerShipColor =	"playerShipColor"
+			)
 		)
 	)
 
@@ -782,7 +904,7 @@
 		(tf
 			(bind class "_data.player.is_self ? '$TextDefaultBold18NM' : '$TextDefault18NM'")
 			(style
-				(width = "100%")
+				(width = 100%)
 				(textAlign = "center")
 			)
 			(bind text "formatSeparator(_data.exp)")
@@ -790,10 +912,9 @@
 	)
 
 	
-	(block
+	(hblock
 		(style
-			(flow = "_isReversed ? reverse_horizontal : horizontal")
-			(align = "_isReversed ? left|middle : right|middle")
+			(align = "right|middle")
 			(width = "PBS_COLUMN_EMOJI_WIDTH")
 			(height = 100%)
 		)
@@ -806,7 +927,7 @@
 			(style
 				(hitTest = false)
 				(width = 20px)
-				(textAlign = "_isReversed ? left : right")
+				(textAlign = "right")
 				(alpha = "TA")
 			)
 			(bind text "emojiTotalCount")
@@ -872,7 +993,10 @@
 		(element TooltipSystemHorizontalDivider)
 
 		(block
-			(style (width = 100%) (vgap = "M"))
+			(style
+				(width = 100%)
+				(vgap = "M")
+			)
 			(controller $Repeat renderer = 'TooltipSystemTeamBattleResultsAchievementsList'
 				(bind count "_achievements.length")
 				(args
@@ -880,5 +1004,50 @@
 				)
 			)
 		)
+	)
+)
+
+(def element PlayerDivision (	_isDivisionLeader:bool = false,
+								_isSameDivision:bool = false,
+								_divisionLetter:str="DIVISION_LETTERS_ARRAY[0]",
+								_isInvited:bool = false)
+	(scope
+		(var isActiveDivision:bool = "_isSameDivision && !_isInvited")
+	)
+
+	(style
+		(height = 100%)
+		(width = 13px)
+		(align = "middle|center")
+	)
+
+	(block 
+		(class $FullsizeAbsolute)
+		(style
+			(bind backgroundColor "isActiveDivision ? 0xFFF0C877 : SC.Ui_styles.SERVICE_COLORS.WHITE")
+			(bind alpha "isActiveDivision ? 1 : 0.15")
+			(borderRadiusTopRight = "XS")
+			(borderRadiusBottomRight = "XS")
+		)
+	)
+
+	(block 
+		(bind visible "_isDivisionLeader && !_isInvited")
+		(style
+			(width = 100%)
+			(height = 13px)
+			(backgroundImage = 'url:../service_kit/divisions_icons/division_commander_star.png')
+		)
+		(colorTransform = "{redOffset: -195, greenOffset: -205, blueOffset: -225}")
+	)
+
+	(tf 
+		(bind visible "!_isDivisionLeader && !_isInvited")
+		(class $TextDefaultBold12NMWithoutShadow)
+		(style
+			(alpha = "TC")
+			(bind textColor "_isSameDivision ? SC.Ui_styles.SERVICE_COLORS.BLACK : SC.Ui_styles.SERVICE_COLORS.WHITE")
+		)
+		(bind text "_divisionLetter")
 	)
 )

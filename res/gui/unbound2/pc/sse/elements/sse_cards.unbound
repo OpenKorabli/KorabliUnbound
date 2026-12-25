@@ -1,13 +1,13 @@
 
 
 
-(def element SseCardSimpleWrapper (_sseCollection:dhCollection, _selectedSseId:number)
+(def element SseCardSimpleWrapper (_sseCollection:dhCollection, _selectedSseId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
 	(scope
 		(var sseEntity:dhEntity = "_sseCollection[$index]")
 		(var sseEntityId:number = "sseEntity.id")
 		(var isSelected:bool = "_selectedSseId == sseEntityId")
 	)
-	(dispatch "'evBroadcastSelectedItemUpwards'" args="{ sseId: sseEntityId }" dir="EventDirection.UP" on='leftClick' (bind enabled "!isSelected"))
+	(dispatch evBroadcastSelectedItemUpwards args="{ sseId: sseEntityId }" dir="EventDirection.UP" on='leftClick' watch=false (bind enabled "!isSelected"))
 	(style (width = 100%))
 
 	(element SseCardSimple
@@ -17,16 +17,56 @@
 	)
 )
 
-(def element SseCardSimple (_sseCollection:dhCollection, _isNotMainSseWindow:bool = false, _isSelected:bool = false)
+(def element SseCardPostBattleWrapper (	_sseCollection:dhCollection,
+										_selectedSseId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+										_sseCoreId:str = '',
+										_battleTaskStatus:number = "SC.Common.BATTLE_TASK_STATUS.OK")
+	(scope
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, _sseCoreId)")
+		(var isSseCoreEntity:bool = "sseCoreEntity != null")
+		(var newbieQuestEntity:dhEntity = "getPrimaryEntity(CC.newbieQuest, sseCoreEntity.sseCore.id)")
+		(var isNewbieQuest:bool = "newbieQuestEntity != null")
+		(var sseEntityId:number = "sseCoreEntity.id")
+		(var isSelected:bool = "_selectedSseId == sseEntityId")
+	)
+	(dispatch evBroadcastSelectedItemUpwards args="{ sseId: sseEntityId }" dir="EventDirection.UP" on='leftClick' watch=false (bind enabled "!isSelected"))
+	(style (width = 100%))
+
+	(controller $Instance renderer='SseCardSimple'
+		(bind enabled "!isNewbieQuest && isSseCoreEntity")
+		(args
+			_sseCollection = "_sseCollection"
+			_isSelected = "isSelected"
+			_sseCoreId = "_sseCoreId"
+			_isNotMainSseWindow = true
+			_battleTaskStatus = "_battleTaskStatus"
+		)
+	)
+
+	(controller $Instance renderer='NewbieQuestCardPostBattleSimple'
+		(bind enabled "isNewbieQuest && isSseCoreEntity")
+		(args
+			_questEntity = "newbieQuestEntity"
+			_selectedId = "_selectedSseId"
+			_battleTaskStatus = "_battleTaskStatus"
+		)
+	)
+)
+
+(def element SseCardSimple (_sseCollection:dhCollection,
+							_isNotMainSseWindow:bool = false,
+							_isSelected:bool = false,
+							_sseCoreId:str = '',
+							_battleTaskStatus:number = "SC.Common.BATTLE_TASK_STATUS.OK")
 	(scope
 		(macro MOUSE_HANDLER_SCOPE)
 		(macro HIGH_CONTRAST_DATA_SCOPE)
 
 		(var sseWindowState:dhComponent = "getSingleEntity(CC.sseWindowState).sseWindowState")
-		(var selectedContainerId:number = "sseWindowState.selectedContainerId" (event "sseWindowState.evChanged"))
+		(var selectedContainerId:str = "sseWindowState.selectedContainer" (event "sseWindowState.evChanged"))
 		(var itemToShow:str = "sseWindowState.itemToShow" (event "sseWindowState.evChanged"))
 
-		(var sseEntity:dhEntity = "_sseCollection[$index]")
+		(var sseEntity:dhEntity = "_sseCoreId ? getPrimaryEntity(CC.sseCore, _sseCoreId) : _sseCollection[$index]")
 		(var sseEntityId:number = "sseEntity.id")
 		(var sseOpenEndedComponent:dhComponent =		"sseEntity.sseOpenEnded")
 		(var sseChainComponent:dhComponent =			"sseEntity.sseChain")
@@ -35,7 +75,7 @@
 		(var sseCoreComponent:dhComponent =				"sseEntity.sseCore")
 		(var progressComponent:dhComponent =			"sseEntity.progress")
 		(var sseCorePersistentComponent:dhComponent =	"sseEntity.sseCorePersistent")
-	
+
 		(var progressFreezeAt:number = "sseOpenEndedComponent.freezeAt ?: 0" (event "sseOpenEndedComponent.evChanged"))
 
 		(var sortIndex:number =		"sseEpicComponent.sortIndex" (event "sseEpicComponent.evChanged"))
@@ -63,7 +103,7 @@
 																_sseCorePersistent =	"sseCorePersistentComponent"
 																_sseCore =				"sseCoreComponent"
 																_isManualRewardClaim =	"isManualRewardClaim"))
-		
+
 		(var isRewardReceived:bool = "isManualRewardClaim ? (sseTaskStatusFlags.isClaimed || sseTaskStatusFlags.isFailed || sseTaskStatusFlags.isLocked) : sseTaskStatusFlags.isInactive")
 
 		(var sseStopTimestamp:number = "isSseOpenEnded					? progressFreezeAt :
@@ -78,11 +118,11 @@
 		(var isNotStarted:bool = "sseCoreComponent.start > serverTime")
 		(var isExpirationTimerVisible:bool = "!(daysLeft || sseTaskStatusFlags.isDone || sseTaskStatusFlags.isFailed || isNotStarted)")
 
-		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evChanged"))
+		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evPinnedAtChanged"))
 
 		(macro STAGE_SIZE)
 		(var isSmallDimension:bool = "stageWidth <= 1680")
-		(var isVertLineVisible:bool = "isEpic && epicsAmount > 0") 
+		(var isVertLineVisible:bool = "isEpic && epicsAmount > 0 && !_isNotMainSseWindow") 
 
 		(var sseNamePrefix:str = "	isEpic	? 'epic_':
 									isChain	? 'chain_'
@@ -92,7 +132,7 @@
 		(var sseNameStatus:str = "(sseTaskStatusFlags.isDone ? '_done' : '') + (isSelected ? '_selected' : '')")
 
 		(var isSseStatusVisible:bool = "isSseOpenEnded && !sseTaskStatusFlags.isPostBattle || sseTaskStatusFlags.isInactive || (isManualRewardClaim && sseTaskStatusFlags.isDone && !sseTaskStatusFlags.isClaimed)")
-		
+
 		(var name:str = "'short_sse_'+ sseNamePrefix + sseNameId + sseNameStatus")
 
 		(var backgroundState:number = "	isSelected 	? SC.Ui_styles.BUTTON_STATE.SELECTED :
@@ -103,6 +143,8 @@
 		(var pinState:number = "	isOrTask		? SC.Ui_styles.BUTTON_STATE.DISABLED :
 									isPinnedTask 	? SC.Ui_styles.BUTTON_STATE.SELECTED
 													: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var isComplitableInLastBattle:bool = "_battleTaskStatus == SC.Common.BATTLE_TASK_STATUS.OK")
 	)
 	(bind name "name")
 	(macro MOUSE_EVENTS_DISPATCHER)
@@ -115,7 +157,9 @@
 		(flow = "horizontal")
 		(width = 100%)
 		(marginBottom = 6px)
+		(bind alpha "isComplitableInLastBattle ? 1 : 0.5")
 	)
+
 
 	(block
 		(class $FullsizeAbsolute)
@@ -227,7 +271,7 @@
 					_isHeader = true
 				)
 			)
-			
+
 			(block
 				(style (width = 100%))
 
@@ -236,12 +280,27 @@
 						(width = 100%)
 						(bind marginTop "!(sseTaskStatusFlags.isInactive || (isManualRewardClaim && sseTaskStatusFlags.isDone && !sseTaskStatusFlags.isClaimed)) && !isSseOpenEnded ? SXS : 0px")
 					)
-					
+
 					(controller $Instance renderer='SseProgress'
 						(bind enabled "!sseTaskStatusFlags.isInactive && !sseTaskStatusFlags.isDone && !isSingleBattle && !isSseOpenEnded")
 						(args
 							_sseEntityId = "sseEntityId"
 							_conditionId = "taskConditions[0]"
+						)
+					)
+				)
+
+				(block
+					(style
+						(width = 100%)
+						(bind marginTop "!isComplitableInLastBattle ? SXS : 0px")
+					)
+					(controller $Instance renderer='StatusLine'
+						(bind enabled "!isComplitableInLastBattle")
+						(args
+							_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+							_text =				"'IDS_' + SC.Common.BATTLE_TASK_STATUS.VALUE_TO_NAME[_battleTaskStatus]"
+							_width =			100%
 						)
 					)
 				)
@@ -344,8 +403,9 @@
 		(macro HIGH_CONTRAST_DATA_SCOPE)
 
 		(struct sseShipAcesRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_SHIP_ACES"))
-		(struct sseNewbieQuestsRoute =	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS"))
 		(struct sseCampaignsRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_CAMPAIGNS"))
+		(struct sseRoute =				PULL_FULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE"))
+		(var isNewbieQuestActive:bool =	"isMatch(sseRoute.activeChild ?: '', SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_.*')")
 
 		(var sseWindowState:dhComponent =	"getSingleEntity(CC.sseWindowState).sseWindowState")
 		(var activeTaskIndex:number =		"sseWindowState.activeTaskIndex" (event "sseWindowState.evChanged"))
@@ -383,8 +443,8 @@
 		(var currentChainTaskId:str = "isChainTask ? parentChainEntity.sseChain.currentTaskId : sseChainComponent.currentTaskId" (event "parentChainEntity.sseChain.evChanged") (event "sseChainComponent.evChanged"))
 		(var isPreviousChainTaskDone:bool = "currentChainTaskId == sseCoreComponent.id")
 
-		(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : -1)")
-		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory" (event "sseConditionEntity.sseConditions.evUpdate"))
+		(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : SC.Common.DH_INVALID_ENTITY_ID.VALUE)")
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
 		(var isAggregator:bool = "conditionCategory == SC.Sse.SSE_CONDITION_CATEGORY.COMPLETE_TASK")
 
 		(var battleTypes:array = "sseConditionEntity.battleTypesView.viewList" (event "sseConditionEntity.battleTypesView.evBattleTypesViewChanged"))
@@ -412,12 +472,13 @@
 		(var isAnyInteractiveObjectHovered:bool = "button_rollOver || isAchievementHovered")
 
 		(struct pinnedTasks = GET_PINNED_TASKS())
-		(var isPinnedTaskCore:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evChanged"))
-		(var isParentChainPinned:bool = "toBool(parentChainEntity.sseCore.pinnedAt)" (event "parentChainEntity.sseCore.evChanged"))
+		(var isPinnedTaskCore:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evPinnedAtChanged"))
+		(var isParentChainPinned:bool = "toBool(parentChainEntity.sseCore.pinnedAt)" (event "parentChainEntity.sseCore.evPinnedAtChanged"))
 		(var isPinnedTask:bool = "isChainTask ? isParentChainPinned : isPinnedTaskCore")
 		(var isPinEnabled:bool = "	!isOrTask &&
 									!isPinnedTask &&
 									!isAnyInteractiveObjectHovered &&
+									!sseTaskStatusFlags.isDone &&
 									!sseTaskStatusFlags.isInactive")
 
 		(var isInactiveBackground:bool = "sseTaskStatusFlags.isInactive || isOrTask")
@@ -445,7 +506,7 @@
 												!sseTaskStatusFlags.isInactive &&
 												!isOrTask &&
 												!sseShipAcesRoute.isActive &&
-												!sseNewbieQuestsRoute.isActive &&
+												!isNewbieQuestActive &&
 												!sseCampaignsRoute.isActive")
 	)
 	(dispatch evTimeOfTheFirstShowIsOver (bind enabled "isPinnedTask") (event "evRollOver"))
@@ -770,7 +831,7 @@
 	)
 )
 
-(def element SseCardDetailed (_sseEntityId:number)
+(def element SseCardDetailed (_sseEntityId:number, _isPinnedForBattle:bool = false)
 	(scope
 		(event evTimeOfTheFirstShowIsOver)
 		(event evTimeOfTheFirstShowChanged)
@@ -786,8 +847,9 @@
 		(var isSmallScreen:bool = "stageWidth <= 1600")
 
 		(struct sseShipAcesRoute =		PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_SHIP_ACES"))
-		(struct sseNewbieQuestsRoute =	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_NEWBIE_QUESTS"))
 		(struct sseCampaignsRoute = 	PULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE_CAMPAIGNS"))
+		(struct sseRoute =				PULL_FULL_ROUTE(_id = "SC.Ui_windows.ROUTE.SSE"))
+		(var isNewbieQuestActive:bool =	"isMatch(sseRoute.activeChild ?: '', SC.Common.SSE_DYNAMIC_ROUTES_PREFIXES.NEWBIE_QUESTS + '_.*')")
 
 		(var sseEntity:dhEntity = "getEntity(_sseEntityId)")
 		(var sseCoreComponent:dhComponent =				"sseEntity.sseCore")
@@ -806,7 +868,7 @@
 		(var globalSsePersonalProgress:number =	"sseGlobalComponent.personalProgress"	(event "sseGlobalComponent.evChanged"))
 		(var sortIndex:number =					"sseEpicComponent.sortIndex"			(event "sseEpicComponent.evChanged"))
 
-		(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : -1)")
+		(var sseConditionEntity:dhEntity = "getEntity(taskConditions.length == 1 ? taskConditions[0] : SC.Common.DH_INVALID_ENTITY_ID.VALUE)")
 		(var sseConditionsComponent:dhComponent = "sseConditionEntity.sseConditions")
 		(var taskDescriptionData:dict = "sseConditionsComponent.taskDescriptionData" (event "sseConditionsComponent.evConditionSetChanged"))
 		(var isSingleBattle:bool = "sseConditionsComponent.isSingleBattle" (event "sseConditionsComponent.evConditionSetChanged"))
@@ -814,7 +876,7 @@
 		
 		(var shipListRestrictions:dhComponent = "sseConditionEntity.shipListRestrictions")
 		(var shipRestrictions:array = "shipListRestrictions.selectedFilters ?: []" (event "shipListRestrictions.evUpdate"))
-		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory" (event "sseConditionsComponent.evUpdate"))
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
 	
 		(var hasAchievementCondition:bool = "sseEntity.hasComponent(CC.sseAchievementCondition)")
 		(var isGlobalSse:bool = 			"sseGlobalComponent != null")
@@ -831,14 +893,24 @@
 																_sseCorePersistent =	"sseCorePersistentComponent"
 																_sseCore =				"sseCoreComponent"
 																_sseGlobal =			"sseGlobalComponent"
-																_isManualRewardClaim =	"isManualRewardClaim"))
+																_isManualRewardClaim =	"isManualRewardClaim"
+																_isPinnedForBattle =	"_isPinnedForBattle"))
 
 		(var linkUrl:str =			"sseLinkComponent.url"			(event "sseLinkComponent.evChanged"))
 		(var linkMainText:str =		"sseLinkComponent.mainText"		(event "sseLinkComponent.evChanged"))
 		(var linkTooltipText:str =	"sseLinkComponent.tooltipText"	(event "sseLinkComponent.evChanged"))
 		(var isExternalLink:bool =	"sseLinkComponent.isExternal"	(event "sseLinkComponent.evChanged"))
 
-		(var collectionName:str = "sseCollectionLinkComponent.collectionName" (event "sseCollectionLinkComponent.evChanged"))
+		(var sseIntegratedAlbumID:str = "sseCollectionLinkComponent.collectionName" (event "sseCollectionLinkComponent.evChanged"))
+
+		(var albumEventEntity:dhEntity = "getSingleEntity(CC.albumEvent)")
+		(var albumEvent:dhComponent =	"albumEventEntity.albumEvent")
+		(var albumID:number =			"albumEvent.albumID")
+
+		(var collectionAlbumEntity:dhEntity =	"getPrimaryEntity(CC.collectionAlbum, albumID)")
+		(var collectionAlbum:dhComponent =		"collectionAlbumEntity.collectionAlbum")
+		(var collectionName:str =				"collectionAlbum.name"	(event "collectionAlbum.evUpdate"))
+		(var isBlackFridayAlbumEvent:bool =		"collectionName == sseIntegratedAlbumID")
 
 		(var progressFreezeAt:number = "sseOpenEndedComponent.freezeAt ?: 0" (event "sseOpenEndedComponent.evChanged"))
 		(var sseStopTimestamp:number = "isSseOpenEnded					? progressFreezeAt :
@@ -853,7 +925,8 @@
 		(var hasGlobalSseProgress:bool = "globalSsePersonalProgress > 0")
 		(var isSseConditionsBlockVisible:bool = " !(isEpic || isOrTask || isChain || isAggregator) && (battleTypesViewList.length > 0 || shipRestrictions.length > 0)")
 
-		(var isCollectionLink:bool = "sseCollectionLinkComponent != null")
+		(var isCollectionLink:bool =		"sseCollectionLinkComponent != null")
+		(var isCollectionLinkVisible:bool =	"isCollectionLink && sseRoute.isActive")
 
 		(var isButtonClaimRewardVisible:bool = "isManualRewardClaim && !sseTaskStatusFlags.isClaimed && !sseTaskStatusFlags.isFailed &&
 												(hasGlobalSseProgress || !isGlobalSse || !sseTaskStatusFlags.isDone)")
@@ -881,15 +954,18 @@
 		(var isAnyInteractiveObjectHovered:bool = "button_rollOver || isAchievementHovered")
 
 		(struct pinnedTasks = GET_PINNED_TASKS())
-		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evChanged"))
+		(var isPinnedTask:bool = "toBool(sseCoreComponent.pinnedAt)" (event "sseCoreComponent.evPinnedAtChanged"))
 		(var isPinEnabled:bool = "	!isOrTask &&
 									!isPinnedTask &&
+									!_isPinnedForBattle &&
 									!isAnyInteractiveObjectHovered &&
 									!sseTaskStatusFlags.isInactive &&
+									!sseTaskStatusFlags.isDone &&
 									!sseTaskStatusFlags.isPostBattle")
 
 		(var isInactiveBackground:bool = "	sseTaskStatusFlags.isInactive ||
 											sseTaskStatusFlags.isPostBattle ||
+											_isPinnedForBattle ||
 											isOrTask")
 		(struct sseCard = SSE_INTERACTIVE_BACKGROUND(
 				_isInactiveBackground="isInactiveBackground"
@@ -903,7 +979,7 @@
 		(bind isTimeOfTheFirstShow "false" init=false (event "evTimeOfTheFirstShowIsOver"))
 		(bind isTimeOfTheFirstShow "true" init=false (event "evTimeOfTheFirstShowChanged"))
 		(var isRollOver:bool = "$event.isOver ?: false" watch=false (event "evRollOver") (event "evRollOut"))
-		(var isPinShown:bool = "isTimeOfTheFirstShow ? false : isRollOver")
+		(var isPinShown:bool = "isTimeOfTheFirstShow || _isPinnedForBattle ? false : isRollOver")
 
 		(struct activeTip =		PULL_ACTIVE_GUIDING_TIP())
 		(struct checkedTipId =	SAFE_CHECK_ACTIVE_TIP_ID(_tipId = "activeTip.tipId"		_validValues = "[	SC.Context_guiding_tip.TIP_TYPE.SSE_MOTIVATOR_PIN_TASK,
@@ -913,7 +989,7 @@
 												!sseTaskStatusFlags.isInactive &&
 												!isOrTask &&
 												!sseShipAcesRoute.isActive &&
-												!sseNewbieQuestsRoute.isActive &&
+												!isNewbieQuestActive &&
 												!sseCampaignsRoute.isActive")
 	)
 
@@ -935,7 +1011,7 @@
 				args: { tip_chain_id: SC.Context_guiding_tip.TIP_CHAIN_ID.SSE_MOTIVATOR_PIN_TASK_INTRO }
 			},
 			{
-				type: isPinnedTask && !isAnyInteractiveObjectHovered ? 'inputMapping.onAction' : '',
+				type: isPinnedTask && !isAnyInteractiveObjectHovered && !_isPinnedForBattle ? 'inputMapping.onAction' : '',
 				name: 'SSEProxyCommonUSS.unpinSSEElement',
 				args: { sseID: sseCoreComponent.id }
 			},
@@ -994,7 +1070,7 @@
 
 				(element SseTypeIconWithPin
 					_sseEntityId = "_sseEntityId"
-					_isPinned = "isPinnedTask"
+					_isPinned = "isPinnedTask && !_isPinnedForBattle"
 					_isPinShown = "isPinShown && !isAnyInteractiveObjectHovered"
 					_hasMouseInstruction = "!isInactiveBackground"
 				)
@@ -1062,7 +1138,7 @@
 
 					(block
 						(bind visible "isButtonClaimRewardVisible")
-						(style (bind marginRight "!isSmallScreen && isCollectionLink ? SXS : 0px"))
+						(style (bind marginRight "!isSmallScreen && isCollectionLinkVisible ? SXS : 0px"))
 						(controller $Instance renderer='DefaultButton'
 							(bind enabled "isButtonClaimRewardVisible")
 							(args
@@ -1080,16 +1156,13 @@
 
 					(block
 						(controller $Instance renderer='DefaultButton'
-							(bind enabled "isCollectionLink")
+							(bind enabled "isCollectionLinkVisible")
 							(args
 								_label = 'IDS_GO_TO_COLLECTION_SSE_BUTTON'
 								_width = 192px
 								_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
-								_methods = "[{	type: 'inputMapping.onAction',
-												name: 'goToReward',
-												args: {	type: 'Lootbox',
-														subtype: collectionName,
-														subAlbum: '' }}]"
+								_methods = "isBlackFridayAlbumEvent	? [{ type: 'inputMapping.onAction',	name: 'navigateTo',				args: { route: SC.Ui_windows.ROUTE.ALBUM_EVENT } }]
+																	: [{ type: 'inputMapping.onAction',	name: 'goToCollectionAlbum',	args: { albumID: sseIntegratedAlbumID, subAlbumID: -1 } }]"
 							)
 						)
 					)
@@ -1248,7 +1321,7 @@
 					)
 				)
 			)
-		
+
 			(block 
 				(style
 					(width = 1px)

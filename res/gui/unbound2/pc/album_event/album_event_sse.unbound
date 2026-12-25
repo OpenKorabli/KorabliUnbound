@@ -1,0 +1,225 @@
+(def element ModalWindowAlbumEventTasks (_sseId:number)
+	(macro MODAL_WINDOW_INIT)
+	(macro MODAL_WINDOW_BG)
+
+	(scope
+		(event evBroadcastSelectedItemUpwards)
+
+		(struct serverTime = SERVER_TIME())
+
+		(var albumEvent:dhComponent =	"getSingleComponent(CC.albumEvent)")
+		(var finalStatsTime:number =	"albumEvent.finalStatsTime ?: 0")
+
+		(var timeLeft:number =				"finalStatsTime - serverTime.value")
+		(var isLastDay:bool =				"timeLeft < DAY_IN_SEC && timeLeft >= 0")
+		(var daysUntilSseFinish:number =	"floor(timeLeft / DAY_IN_SEC)")
+		(var formattedLastDayLeft:str =		"formatTime(timeLeft, 'HH:mm:ss')")
+
+		(var isSseFinished:bool = "floor(timeLeft) <= 0")
+
+		(var headerTimeLeftText:str =	"	isSseFinished	? 'IDS_META_EVENT_FINISHED' :
+											!isLastDay		? subst('IDS_SUBST_PL_SSE_CATEGORY_TIME_LEFT_DAYS',		[], { timeLeft: daysUntilSseFinish }, daysUntilSseFinish)
+															: subst('IDS_SUBST_SSE_CATEGORY_TIME_LEFT_LAST_DAY',	[], { timeLeft: formattedLastDayLeft })")
+		(var headerUnifiedStatus:str =	"	isSseFinished	? SC.Ui_styles.UNIFIED_STATUS.NEGATIVE :
+											isLastDay 		? SC.Ui_styles.UNIFIED_STATUS.DATE_ATTENTION
+															: SC.Ui_styles.UNIFIED_STATUS.DATE")
+
+		(var itemsByCategoryCollection:dhCollection =	"getCollection(CC.sseCore).getChildByPath('firstLineSSE.bySSETag.' + ALBUM_EVENT_MAIN_SSE_TAG)")
+		(var itemsByCategoryLen:number =				"itemsByCategoryCollection.length ?: 0")
+
+		(var sseId:number =	"_sseId"		watch=false)
+		(bind sseId			"$event.sseId"	init=false watch=false (event "evBroadcastSelectedItemUpwards"))
+		(var selectedSseId:number = "sseId ?: itemsByCategoryCollection[0].id")
+
+		
+		(var selectedContainerEntity:dhEntity =	"getEntity(selectedSseId)")
+		(var parentSseChainEntity:dhEntity =	"getPrimaryEntity(CC.sseCore, selectedContainerEntity.sseCore.id)")
+		(var parentChainTasksNum:number =		"parentSseChainEntity.progress.max ?: 0" (event "parentSseChainEntity.progress.evChanged"))
+
+		
+		(var chainTasksCollection:dhCollection = "getCollection(CC.sseTask).getChildByPath('SSECoreTasks.byChainId.' + selectedContainerEntity.sseCore.id)")
+		(var chainTasksLen:number = "chainTasksCollection.length ?: 0")
+	)
+
+	(bindcall externalCall "isSseFinished ? 'inputMapping.onRequest' : ''" "['closeAlbumEventTasks', {}]" (bind trigger "isSseFinished"))
+
+	(class $Fullsize)
+	(style (align = "center"))
+
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 1)
+
+		(style (width = 100%))
+
+		(element ModalWindowHeaderFullSize
+			_windowName = 'IDS_ALBUM_EVENT_TITLE'
+			_backButtonText = 'IDS_RETURN_FROM_MODAL_WINDOW_BUTTON'
+			_paddingRight = "M"
+			_paddingLeft = "M"
+		)
+	)
+
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 2)
+
+		(style (width = 100%))
+
+		(block
+			(style
+				(width = 100%)
+				(height = 46px)
+				(align = "middle|center")
+			)
+
+			(element SseCategoryStatus
+				_externalUnifiedStatus =		"headerUnifiedStatus"
+				_externalStatusTextTimeLeft =	"headerTimeLeftText"
+			)
+		)
+
+		(block
+			(style
+				(width = 100%)
+				(marginBottom = "{ 720: M, 1080: L }")
+			)
+
+			(element HorizontalDividerTwoPx)
+		)
+	)
+
+	(hblock
+		(class $Fullsize)
+		(style
+			(align = "center")
+			(paddingBottom = "{ 720: M, 1080: L }")
+		)
+
+		(element DeclareBlurLayer)
+
+		(block
+			(macro DEFAULT_MODAL_WINDOW_ANIMATION 3)
+
+			(style
+				(height = 100%)
+				(width = { 1280: 332px, 1920: 448px })
+				(paddingRight = "-DEFAULT_SCROLL_TRACK_SIZE")
+			)
+
+			(scrollArea
+				(class $Fullsize)
+				(style (backgroundColor = "NO_COLOR"))
+
+				(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+					_singleStep = "100px"
+					_wheelScrollAcceleration = "0.8"
+					_maxScrollingAnimatedDistance = "280"
+				)
+
+				(repeatController = 'SseCardSimpleContainer')
+				(scrollPerItem = true)
+
+				(content
+					(style
+						(width = 100%)
+						(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+					)
+
+					(controller $DynamicRepeat renderer='SseCardSimpleWrapper' name='SseCardSimpleContainer'
+						(bind count "itemsByCategoryLen")
+						(args
+							_sseCollection = "itemsByCategoryCollection"
+							_selectedSseId = "selectedSseId"
+						)
+						(itemHeight = 78px)
+						(itemOffset = 156px)
+					)
+				)
+			)
+		)
+
+		(block
+			(style
+				(height = 100%)
+				(width = 867px)
+				(marginLeft = "{ 1280: M, 1920: L }")
+			)
+
+			(block 
+				(macro DEFAULT_MODAL_WINDOW_ANIMATION 4)
+
+				(style
+					(width = 100%)
+					(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+				)
+
+				(controller $Animation
+					(bindcall play
+						keyframes = "[
+							{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
+							{ time:0.2,		to:{ alpha:0, visualOffsetY: 10px }},
+							{ time:0.35,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
+						]"
+						action = "kill"
+						(event "evBroadcastSelectedItemUpwards")
+					)
+				)
+
+				(element SseCardDetailed
+					_sseEntityId = "selectedSseId"
+				)
+			)
+
+			(block 
+				(macro DEFAULT_MODAL_WINDOW_ANIMATION 5)
+
+				(class $Fullsize)
+				(style (paddingTop = "M"))
+
+				(controller $Animation
+					(bindcall play
+						keyframes = "[
+							{ time:0,		to:{ alpha:0, visualOffsetY: 10px }},
+							{ time:0.3,		to:{ alpha:0, visualOffsetY: 10px }},
+							{ time:0.45,	to:{ alpha:1, visualOffsetY: 0px }, easing:Easing.quad_out}
+						]"
+						action = "kill"
+						(event "evBroadcastSelectedItemUpwards")
+					)
+				)
+
+				(scrollArea
+					(class $Fullsize)
+					(style (backgroundColor = "NO_COLOR"))
+
+					(macro DEFAULT_VERTICAL_SCROLL_PARAMS
+						_singleStep = "160px"
+						_wheelScrollAcceleration = "0.8"
+						_maxScrollingAnimatedDistance = "280"
+					)
+
+					(repeatController = 'sseCardThirdLevelContainer')
+					(scrollPerItem = true)
+
+					(content
+						(style
+							(width = 100%)
+							(paddingRight = "DEFAULT_SCROLL_TRACK_SIZE")
+							(vgap = "S")
+						)
+
+						(controller $DynamicRepeat renderer='SseCardThirdLevel' name='sseCardThirdLevelContainer'
+							(bind count "chainTasksLen")
+							(args
+								_sseCollection = "chainTasksCollection"
+								_parentLength = "parentChainTasksNum"
+							)
+							(itemHeight = 78px)
+							(itemOffset = 170px)
+						)
+					)
+					(bindcall scrollToDirection vertDir="ScrollDirection.TOP" animated=false (event "evBroadcastSelectedItemUpwards"))
+				)
+			)
+		)
+	)
+)

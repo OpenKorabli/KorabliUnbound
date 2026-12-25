@@ -2,9 +2,13 @@
 	OPEN_MODAL_BUY_AND_INSTALL:		'buyAndInstallSignalModal',
 	BUY_AND_INSTALL:				'buyAndInstallSignal',
 	UNINSTALL:						'uninstallSignal',
+	UNINSTALL_FOR_COMPARE:			'uninstallSignalForCompare',
 	INSTALL:						'installSignal',
+	INSTALL_FOR_COMPARE:			'setSignalForCompare',
 	SET_RARITY_LEVEL:				'installSignalsRarityLevel',
+	SET_RARITY_LEVEL_FOR_COMPARE:	'setSignalsRarityLevelForCompare',
 	UNINSTALL_ALL:					'uninstallAllSignals',
+	UNINSTALL_ALL_FOR_COMPARE:		'uninstallAllSignalsForCompare',
 	GO_TO_METASHOP_PAGE:			'showMetashopItemWindow',
 	SET_ALCHEMY_TARGET:				'setAlchemyTarget'
 })
@@ -228,11 +232,11 @@
 	)
 )
 
-(def element InstallSignalsRarities (_clickAction:str, _noInstalledSignals:bool, _isInBalancer:bool, _isInFormation:bool, _isNeedRepair:bool)
+(def element InstallSignalsRarities (_clickAction:str, _noInstalledSignals:bool, _isInBalancer:bool, _isInFormation:bool, _isNeedRepair:bool, _isInCompare:bool = false)
 	(scope
 		(event evHideInfotip)
 
-		(var isSignalActionUninstallAll:bool = "_clickAction == SIGNALS_ACTION.UNINSTALL_ALL")
+		(var isSignalActionUninstallAll:bool = "isIn(_clickAction, [SIGNALS_ACTION.UNINSTALL_ALL, SIGNALS_ACTION.UNINSTALL_ALL_FOR_COMPARE])")
 
 		(var installSignalsInstruction:dict = "	_isInBalancer 				? {	text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER',
 																				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING } : 
@@ -250,7 +254,7 @@
 		(var hasNoAction:bool = "_noInstalledSignals || _isInFormation || _isInBalancer || _isNeedRepair")
 
 		(var isInfotipVisible:bool = false)
-		(var isInfotipAvailable:bool = "!hasNoAction && _clickAction != SIGNALS_ACTION.UNINSTALL_ALL")
+		(var isInfotipAvailable:bool = "!hasNoAction && !isIn(_clickAction, [SIGNALS_ACTION.UNINSTALL_ALL, SIGNALS_ACTION.UNINSTALL_ALL_FOR_COMPARE])")
 
 
 		(struct activeTip =			PULL_ACTIVE_GUIDING_TIP())
@@ -280,6 +284,9 @@
 	(controller $Tooltip
 		(bind enabled "isInfotipAvailable")
 		(renderer = 'SignalsRaritiesInfotip')
+		(args
+			_isInCompare = "_isInCompare"
+		)
 
 		(macro VERTICAL_INFOTIP_BEHAVIOUR "1")
 		(macro TOOLTIP_HIDE_ON_EVENT "evHideInfotip")
@@ -316,6 +323,7 @@
 															: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
 																text: 'IDS_EXCHANGE_SIGNALS_HINT' }")
 	)
+
 	(controller $Tooltip
 		(renderer = 'SimpleStatusTooltip')
 		(args
@@ -331,12 +339,12 @@
 		_width = 110px
 		_size =		"SIZE.SMALL"
 		_type =		"SC.Ui_styles.BUTTON_TYPE.SECONDARY"
-		_methods = "[	{ type: 'inputMapping.onRequest',	name: 'showAlchemyExchangeWindow',		args: { exchangedItem: SC.Common.ALCHEMY_TYPE.SIGNAL } },
+		_methods = "[	{ type: 'inputMapping.onRequest',	name: 'showAlchemyExchangeWindow',		args: { _exchangedItem: SC.Common.ALCHEMY_TYPE.SIGNAL } },
 						{ type: 'direct.action',			name: 'option.set',						args: [ 'ui.alchemy.isSignalsAlchemyNew', false ] }]"
 	)
 )
 
-(def element SignalsRaritiesInfotip ()
+(def element SignalsRaritiesInfotip (_isInCompare:bool = false)
 	(scope
 		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
 		(var signalsCollection:dhCollection = "getCollection(CC.signal)")
@@ -349,12 +357,13 @@
 			(bind count "SC.Common.UNIFIED_ITEM_RARITY.SIGNAL_TYPES.length")
 			(args
 				_signalsCollection = "signalsCollection"
+				_isInCompare = "_isInCompare"
 			)
 		)
 	)
 )
 
-(def element SignalsRarityInfotipSlot (_signalsCollection:dhCollection)
+(def element SignalsRarityInfotipSlot (_signalsCollection:dhCollection, _isInCompare:bool = false)
 	(scope
 		(event evHideInfotip)
 		(event evFireInfotipHiding)
@@ -370,6 +379,9 @@
 											mouseDown		? SC.Ui_styles.BUTTON_STATE.DOWN :
 											rollOver		? SC.Ui_styles.BUTTON_STATE.OVER
 															: SC.Ui_styles.BUTTON_STATE.UP")
+
+		(var setRarityAction:str = "_isInCompare ? SIGNALS_ACTION.SET_RARITY_LEVEL_FOR_COMPARE : SIGNALS_ACTION.SET_RARITY_LEVEL")
+
 	)
 
 	(bind name "'SignalsRarityInfotipSlot_' + toString(rarityLevel)")
@@ -387,7 +399,7 @@
 
 		(macro MOUSE_HANDLER
 			_enabled = "isAvailable"
-			_methods = "[{ type: 'inputMapping.onAction',	name: SIGNALS_ACTION.SET_RARITY_LEVEL,	args: { rarityLevel: rarityLevel } }]"
+			_methods = "[{ type: 'inputMapping.onAction',	name: setRarityAction,	args: { rarityLevel: rarityLevel } }]"
 			_dispatchedEv = "'evFireInfotipHiding'"
 			_soundSet = "'button_signal'"
 		)
@@ -416,7 +428,7 @@
 	)
 )
 
-(def element SignalItemSlot (_slotId:number, _slotEntity:dhEntity, _isClickableSlot:bool, _slotsLen:number)
+(def element SignalItemSlot (_slotId:number, _slotEntity:dhEntity, _isClickableSlot:bool, _isInCompare:bool = false)
 	(scope
 		(event evHideInfotip)
 
@@ -439,9 +451,12 @@
 		(var amount:number =	"signalEntity.countComponent.value ?: 0" (event "signalEntity.countComponent.evChanged"))
 		(var isExpired:bool =	"hasInstalledItem && amount == 0")
 
-		(var contextClickAction:str =	"_isClickableSlot && signalItemComponent ? SIGNALS_ACTION.UNINSTALL : ''")
+		(var uninstallAction:str = "_isInCompare ? SIGNALS_ACTION.UNINSTALL_FOR_COMPARE
+												 : SIGNALS_ACTION.UNINSTALL")
+
+		(var contextClickAction:str =	"_isClickableSlot && signalItemComponent ? uninstallAction : ''")
 		(var contextActionObj:dict =	"{ signalId: signalItemId }")
-	
+
 		(var selectionState:number = "_isClickableSlot	?	isInfotipVisible	? SC.Ui_styles.BUTTON_STATE.SELECTED :
 															mouseDown			? SC.Ui_styles.BUTTON_STATE.DOWN :
 															rollOver			? SC.Ui_styles.BUTTON_STATE.OVER
@@ -465,6 +480,7 @@
 		(bind enabled "!hasInstalledItem")
 		(args
 			_slotId = "equipmentSlotSubtype"
+			_isInCompare = "_isInCompare"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		(position = "border")
@@ -477,6 +493,7 @@
 		(args
 			_id =				"signalItemId"
 			_isSlotTooltip =	true
+			_isInCompare =		"_isInCompare"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		(position = "border")
@@ -489,6 +506,7 @@
 		(args
 			_slotId =				"equipmentSlotSubtype"
 			_installedEntityId =	"installedEntityId"
+			_isInCompare =			"_isInCompare"
 		)
 
 		(macro VERTICAL_INFOTIP_BEHAVIOUR "1")
@@ -537,8 +555,9 @@
 					(controller $Instance renderer='SignalItemView'
 						(bind enabled "hasInstalledItem")
 						(args
-							_signalName =	"signalName"
-							_amount =		"amount"
+							_signalName =		"signalName"
+							_amount =			"amount"
+							_isAmountVisible =	"!_isInCompare"
 						)
 					)
 				)
@@ -572,7 +591,7 @@
 	)
 )
 
-(def element SignalSlotInfotip (_slotId:number, _installedEntityId:number)
+(def element SignalSlotInfotip (_slotId:number, _installedEntityId:number, _isInCompare:bool = false)
 	(scope
 		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
 		(var signalsForSlotTypeCollection:dhCollection = "getCollectionByPath(CC.signal, 'byType.' + _slotId)")
@@ -597,12 +616,13 @@
 				_signalEntity =			"signalsForSlotTypeCollection[$index]"
 				_installedEntityId =	"_installedEntityId"
 				_isClickableSlot =		"isOwned"
+				_isInCompare =			"_isInCompare"
 			)
 		)
 	)
 )
 
-(def element SignalSlotInfotipItem (_signalEntity:dhEntity, _installedEntityId:number = 0, _isAlchemy:bool = false, _isClickableSlot:bool = true)
+(def element SignalSlotInfotipItem (_signalEntity:dhEntity, _installedEntityId:number = 0, _isAlchemy:bool = false, _isClickableSlot:bool = true, _isInCompare:bool = false)
 	(scope
 		(event evHideInfotip)
 
@@ -630,18 +650,19 @@
 		(var hasAnySignals:bool =		"amount > 0")
 
 		(struct signalPrice =	PULL_PRICE(_entityId = "toString(signalItemId)" _actionId = "SC.Common.PRICE_ACTION.BUY"))
-		(var hasPrice:bool =	"signalPrice.priceComponent != null")
-
-		(var isPriceTagVisible:bool =	"!_isAlchemy && canBeBought && !hasAnySignals && hasPrice")
 
 		(var isInstalled:bool =				"signalEntityId == _installedEntityId")
 		(var isInstalledAndActive:bool =	"isInstalled && (hasAnySignals || _isAlchemy)")
 		(var isExpired:bool =				"isInstalled && !hasAnySignals")
-		(var isUnclickable:bool =			"!_isClickableSlot || (!_isAlchemy && !canBeBought && !isInstalled && !hasAnySignals && !isAvailableThroughMetashop)")
+		(var isClickableSlot:bool =			"_isClickableSlot || _isInCompare")
+		(var isUnclickable:bool =			"!isClickableSlot || (!_isAlchemy && !canBeBought && !isInstalled && !hasAnySignals && !isAvailableThroughMetashop)")
 		(var signalTitle:str =				"tr('IDS_' + toUpper(name) + '_' + rarity)")
 		(var signalSubheaderText:str = 		"rarity ? tr('IDS_BATTLE_SIGNAL_RARITY_' + rarity) : ''")
 
-		(var clickAction:str = "operationsAccountLocked || isUnclickable			? '' :
+		(var compareUpgradeModalAction:str = "isInstalled ? SIGNALS_ACTION.UNINSTALL_FOR_COMPARE : SIGNALS_ACTION.INSTALL_FOR_COMPARE")
+
+		(var clickAction:str = "_isInCompare										? compareUpgradeModalAction :
+								operationsAccountLocked || isUnclickable			? '' :
 								_isAlchemy											? SIGNALS_ACTION.SET_ALCHEMY_TARGET :
 								!hasAnySignals && canBeBought						? SIGNALS_ACTION.OPEN_MODAL_BUY_AND_INSTALL :
 								!hasAnySignals && isAvailableThroughMetashop		? SIGNALS_ACTION.GO_TO_METASHOP_PAGE :
@@ -671,6 +692,7 @@
 				_id =					"signalItemId"
 				_isInstalled =			"isInstalled"
 				_noMouseInstructions =	"isUnclickable"
+				_isInCompare =			"_isInCompare"
 			)
 			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		)
@@ -682,6 +704,7 @@
 				_id =					"signalItemId"
 				_showAmountInStorage =	false
 				_showIsExchangeable =	false
+				_mouseInstruction =		"isInstalled ? {} : { unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT, text: 'IDS_ALCHEMY_PICK_THIS_SIGNAL' }"
 			)
 			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		)
@@ -693,7 +716,8 @@
 
 		(macro MOUSE_HANDLER
 			_soundSet =	"clickAction ? 'button_signal' : ''"
-			_methods =	"[	{ type:	clickAction != SIGNALS_ACTION.OPEN_MODAL_BUY_AND_INSTALL &&
+			_methods =	"[	{ type:	clickAction == SIGNALS_ACTION.INSTALL_FOR_COMPARE			? 'inputMapping.onRequest' : '',	name: clickAction,	args: { signalId: signalItemId } },
+							{ type:	clickAction != SIGNALS_ACTION.OPEN_MODAL_BUY_AND_INSTALL &&
 									clickAction != SIGNALS_ACTION.GO_TO_METASHOP_PAGE			? 'inputMapping.onAction' : '',		name: clickAction,	args: { signalId: signalItemId } },
 							{ type:	clickAction == SIGNALS_ACTION.OPEN_MODAL_BUY_AND_INSTALL	? 'inputMapping.onRequest' : '',	name: clickAction,	args: { signalId: signalItemId } },
 							{ type:	clickAction == SIGNALS_ACTION.GO_TO_METASHOP_PAGE			? 'inputMapping.onRequest' : '',	name: clickAction,	args: { itemId: signalItemId } },
@@ -739,7 +763,7 @@
 
 			
 			(block
-				(bind visible "!_isAlchemy")
+				(bind visible "!_isAlchemy && !_isInCompare")
 				(bind name "'AmountOfBought_' + name")
 
 				(style (marginTop = "SXS"))
@@ -824,9 +848,8 @@
 	)
 )
 
-(def element EmptySignalSlotTooltip (_slotId:number)
+(def element EmptySignalSlotTooltip (_slotId:number, _isInCompare:bool = false)
 	(scope
-		(var signalsCollection:dhCollection =				"getCollection(CC.signal)")
 		(var signalsForSlotTypeCollection:dhCollection =	"getCollectionByPath(CC.signal, 'byType.' + _slotId)")
 
 		(macro PULL_SHIP_ID)
@@ -838,7 +861,9 @@
 		(var isShipReadyForBattle:bool =	"ownShipComponent.lock == SC.Common.OWN_SHIP_LOCK.DIVISION_IS_READY"	(event "ownShipComponent.evUpdateLock"))
 		(var isNeedRepair:bool =	"ownShipComponent.isNeedRepair"											(event "ownShipComponent.evUpdateDockState"))
 		
-		(var learnButtonDisableStatus:dict = "	isShipInBalancer		? {	text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER',
+		(var learnButtonDisableStatus:dict = "	_isInCompare			? {	text: 'IDS_SIGNAL_SLOT_OPEN_INFOTIP',
+																			unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT } :
+											 	isShipInBalancer		? {	text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER',
 																			unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING } :
 												isShipReadyForBattle	? {	text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_SIGNALS',
 																			unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION } :
@@ -871,6 +896,7 @@
 				(bind count "signalsForSlotTypeCollection.length")
 				(args
 					_signalEntity = "signalsForSlotTypeCollection.getEntityAtIndex($index)"
+					_isInCompare = "_isInCompare"
 				)
 			)
 		)
@@ -892,7 +918,7 @@
 	)
 )
 
-(def element SignalItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _isAmountVisible:bool = true)
+(def element SignalItemStatic (_id:number, _amount:number=0, _isReward:bool=false, _isAmountVisible:bool = true, _withTooltip:bool = true)
 	(scope
 		(var signalEntity:dhEntity = "getPrimaryEntity(CC.signal, _id)")
 		(var signalName:str = "signalEntity.signal.name")
@@ -906,6 +932,7 @@
 
 	(controller $Tooltip
 		(renderer = 'SignalTooltip')
+		(bind enabled "_withTooltip")
 		(args
 			_id =					"_id"
 			_amount =				"_amount"
@@ -918,14 +945,17 @@
 
 (def element SignalItemView (_signalName:str, _amount:number=0, _size:number="SIZE.SMALL", _isAmountVisible:bool = true)
 	(scope
-		(var size:number = "_size == SIZE.SMALL	? 60px : 100px")
+		(var size:number = "_size == SIZE.SMALL ? 60px : 100px")
 	)
+
 	(bind name "'SignalItemDock_' + _signalName")
+
 	(style
+		(align = "center|middle")
 		(height = "size")
 		(width = "size")
-		(align = "center|middle")
 	)
+
 	(block
 		(style
 			(height = 60px)
@@ -951,7 +981,7 @@
 	)
 )
 
-(def element SignalTooltip (_id:number, _isInstalled:bool=false, _amount:number=0, _noMouseInstructions:bool=false, _isReward:bool=false, _isSlotTooltip:bool=false)
+(def element SignalTooltip (_id:number, _isInstalled:bool=false, _amount:number=0, _noMouseInstructions:bool=false, _isReward:bool=false, _isSlotTooltip:bool=false, _isInCompare:bool = false)
 	(scope
 		
 		
@@ -999,7 +1029,7 @@
 
 		(var unvailableForPurchaseHeaderText:str = "!isNotForSaleVisible ? '' : tr('IDS_UNAVAILABLE_SIGNAL_FOR_PURCHASE_' + rarity)")
 
-		(var isAmountOrUnavailablityInfoVisible:bool = "isAnyAmount || isNotInStorageVisible || (!_isReward && !isAvailableThroughMetashop)")
+		(var isAmountOrUnavailablityInfoVisible:bool = "!_isInCompare && (isAnyAmount || isNotInStorageVisible || (!_isReward && !isAvailableThroughMetashop))")
 
 		(var headerText:str = "tr('IDS_' + toUpper(signalName))")
 		(var subheaderText:str = "rarity ? tr('IDS_BATTLE_SIGNAL_RARITY_' + rarity) : ''")
@@ -1010,16 +1040,16 @@
 																						: 'IDS_MOUSE_INSTRUCTION_INSTALL_SIGNAL'")
 
 		(var mouseInstruction:dict =	"	_noMouseInstructions	? null :
-											isShipInBalancer		? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
-																		text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
-											isShipReadyForBattle	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																		text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_SIGNALS' } :
-										 	isNeedRepair			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
-																		text: 'IDS_SERVICE_SHIP_TO_OPERATE_SIGNALS' } :
-										 	_isSlotTooltip			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																		text: 'IDS_SIGNAL_SLOT_OPEN_INFOTIP' }
-																	: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
-																		text: mouseInstructionText }")
+											isShipInBalancer && !_isInCompare		? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.WARNING,
+																						text: 'IDS_UNABLE_TO_SET_WHILE_IN_BALANCER' } :
+											isShipReadyForBattle && !_isInCompare	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																						text: 'IDS_SET_UNREADY_DIVISION_FIRST_TO_OPERATE_SIGNALS' } :
+										 	isNeedRepair && !_isInCompare			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																						text: 'IDS_SERVICE_SHIP_TO_OPERATE_SIGNALS' } :
+										 	_isSlotTooltip							? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																						text: 'IDS_SIGNAL_SLOT_OPEN_INFOTIP' }
+																					: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT,
+																						text: mouseInstructionText }")
 
 		(var isLockAction:bool = "isShipInBalancer || isShipReadyForBattle || isNeedRepair")
 
@@ -1173,7 +1203,7 @@
 	)
 )
 
-(def element SignalIconHeaderAndAmountTooltip (_id:number, _showAmountInStorage:bool=true, _showIsExchangeable:bool=true)
+(def element SignalIconHeaderAndAmountTooltip (_id:number, _showAmountInStorage:bool = true, _amount:number = 0, _showIsExchangeable:bool = true, _mouseInstruction:dict = null)
 	(scope
 		(macro PULL_SHIP_ID)
 
@@ -1195,8 +1225,10 @@
 		(var subheaderText:str =	"rarity ? 'IDS_BATTLE_SIGNAL_RARITY_' + rarity : ''")
 
 		
-		(var signalsInStorage:number = "signalEntity.countComponent.value ?: 0"	(event "signalEntity.countComponent.evChanged"))
-		(var isAnyAmount:bool =	"signalsInStorage > 0")
+		(var signalsInStorage:number =		"signalEntity.countComponent.value ?: 0"	(event "signalEntity.countComponent.evChanged"))
+		(var isAnyAmountInStorage:bool =	"signalsInStorage > 0")
+
+		(var showAmountSection:bool = "_showAmountInStorage || _amount > 0")
 	)
 
 	(style (width = 320px))
@@ -1232,23 +1264,26 @@
 
 		(block
 			(style (width = 100%))
-			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "_showAmountInStorage"))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "showAmountSection")
+			)
 		)
-		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="_showAmountInStorage"
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="isAnyAmount"
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP _isEnabled="showAmountSection"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="showAmountSection && (isAnyAmountInStorage || _amount > 0)"
 				(controller $Instance renderer='TooltipSystemCounterLine'
-					(bind enabled "isAnyAmount")
+					(bind enabled "showAmountSection && (isAnyAmountInStorage || _amount > 0)")
 					(args
-						_title =		'IDS_IN_WAREHOUSE'
-						_count =		"signalsInStorage"
+						_title =		"_showAmountInStorage ? 'IDS_IN_WAREHOUSE' : 'IDS_COUNT'"
+						_count =		"_showAmountInStorage ? signalsInStorage : _amount"
 						_isAutoWidth =	true
 					)
 				)
 			)
 
-			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="!isAnyAmount"
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled="_showAmountInStorage && !isAnyAmountInStorage"
 				(controller $Instance renderer='TooltipSystemDescriptionText'
-					(bind enabled "!isAnyAmount")
+					(bind enabled "_showAmountInStorage && !isAnyAmountInStorage")
 					(args
 						_descriptionText = 'IDS_OUT_OF_STOCK'
 					)
@@ -1261,6 +1296,24 @@
 			_attributesPositive = "attributesPositive"
 			_attributesNeutral = "attributesNeutral"
 			_attributesNegative = "attributesNegative"
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "_mouseInstruction")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "_mouseInstruction")
+				(args
+					_unifiedStatus =	"_mouseInstruction.unifiedStatus"
+					_text =				"_mouseInstruction.text"
+				)
+			)
 		)
 	)
 )

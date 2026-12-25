@@ -1,71 +1,262 @@
-(def element ModalWindowResetMetaEventTask (_poolIndex:number = 0)
+(def element ModalWindowResetMetaEventTask (_poolIndex:number = 0, _isBonusesBp:bool = false)
 	(macro MODAL_WINDOW_INIT)
 	(macro MODAL_WINDOW_BG)
 	(scope
+		(event evChangeSelectedTaskId)
+
+		(var metaEventTasks:dhCollection = "getCollection(CC.metaEventTask).getChildByPath('byPoolAndActive.' + _poolIndex + '_0')")
+		(var metaEventTasksLen:number = "metaEventTasks.length")
+		(var isSingleTask:bool = "metaEventTasksLen == 1")
+
+		(var singleTaskId:number = "isSingleTask ? metaEventTasks.firstEntity.id : 0")
+		(var selectedTaskId:number = "singleTaskId ?: $event.selectedTaskId" (event "evChangeSelectedTaskId"))
+		(var taskComponent:dhComponent = "getEntity(selectedTaskId).metaEventTask")
+		(var taskId:str = "taskComponent.taskId ?: ''" (event "taskComponent.evChanged"))
+
 		(var metaEvent:dhComponent = "getSingleComponent(CC.metaEvent)")
 		(var taskRerollPrice:number = "metaEvent.taskRerollPrice ?: 0" (event "metaEvent.evChanged"))
 
 		(var accountResourceComponent:dhComponent =	"getSingleComponent(CC.accountResource)")
-		(var accountGold:number = "accountResourceComponent.gold ?: 0" (event "accountResourceComponent.evChangedGold"))
-		(var deficit:number = "taskRerollPrice - accountGold")
-		(var isDeficit:bool = "deficit > 0")
+		(var currentGoldBalance:number = "accountResourceComponent.gold ?: 0" (event "accountResourceComponent.evChangedGold"))
+		(var rerollDeficit:number = "taskRerollPrice - currentGoldBalance")
+		(var isTaskRerollDeficit:bool = "rerollDeficit > 0")
 
-		(var taskComponent:dhComponent = "getPrimaryComponent(CC.metaEventTask, _poolIndex)")
-		(var taskId:str = "taskComponent.taskId ?: ''" (event "taskComponent.evChanged"))
+		(var battlePassComponent:dhComponent = "getSingleComponent(CC.battlePass)")
+		(struct battlePassType = PULL_BATTLEPASS_TYPE(_component = "battlePassComponent"))
+		(struct battlePassPrice = PULL_BATTLEPASS_PRICES(_component="battlePassComponent"))
+		(var battlePassBonusesPrice:number = "battlePassPrice.enhancedPrice - battlePassPrice.regularPrice")
+
+		(var bpPrice:number = "	battlePassType.isPaidRegular	? battlePassPrice.regularPrice :
+								battlePassType.isPaidEnhanced	? battlePassPrice.enhancedPrice
+																: battlePassBonusesPrice")
+		(var isBPDeficit:bool = "(bpPrice - currentGoldBalance) > 0")
+
+		(var contentWidth:number = "isSingleTask ? 344px : 704px")
+	)
+
+	(block
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 1)
+		(style
+			(position = "absolute")
+			(right = 20px)
+			(top = 21px)
+		)
+		(element ModalWindowCloseIcon)
 	)
 
 	(block
 		(class $EyeLevelAligned)
 		(style
-			(width = 400px)
 			(align = "center")
+			(width = "contentWidth")
 		)
 
 		(block
 			(macro DEFAULT_MODAL_WINDOW_ANIMATION 1)
 			(style (width = 100%))
 			(element ModalWindowShortHeader
-				_header = 'IDS_CONFIRMATION'
+				_header = 'IDS_META_EVENT_TASK_REROLL_TITLE'
 				_hasDivider = false
 			)
 		)
 
 		(block
 			(macro DEFAULT_MODAL_WINDOW_ANIMATION 1.5)
-			(style
-				(width = 100%)
-				(marginBottom = "M")
-			)
+			(style (marginBottom = "{720:XS, 1080:SXS}"))
 			(element CurrenciesPanel
-				_priceInfo = "[{ currency: SC.Common.CURRENCIES.GOLD, finalPrice: -taskRerollPrice}]"
-				_width = 400px
+				_width = "contentWidth"
+				_priceInfo = "[
+					{
+						currency: SC.Common.CURRENCIES.GOLD,
+						finalPrice: -taskRerollPrice
+					}
+				]"
 			)
 		)
 
 		(block
-			(macro DEFAULT_MODAL_WINDOW_ANIMATION 2.5)
-			(style (marginBottom = "MS"))
-			(element ModalWindowSystemPurchaseItemPriceAndInfo
-				_priceInfo = "{ currency: SC.Common.CURRENCIES.GOLD, finalPrice: taskRerollPrice}"
-				_questionString = 'IDS_WT_PROGRESS_CHANGE_TASK_COST'
-				_isDeficit = "isDeficit"
-				_isWarningText = "isDeficit"
-				_deficit = "deficit"
+			(bind visible "!isSingleTask")
+			(macro DEFAULT_MODAL_WINDOW_ANIMATION 2)
+			(tf
+				(class $TextDefault18NM)
+				(style
+					(marginBottom = "{720:M, 1080:MS}")
+					(alpha = "TA")
+				)
+				(text = 'IDS_META_EVENT_TASK_REROLL_DESCRIPTION')
 			)
 		)
+
+		(hblock
+			(macro DEFAULT_MODAL_WINDOW_ANIMATION 3.5)
+			(style
+				(marginBottom = "{720:M, 1080:MS}")
+				(hgap = "M")
+			)
+
+			(controller $Repeat renderer='MetaEventTaskResetItem'
+				(bind count "metaEventTasksLen")
+				(args
+					_entityId = "metaEventTasks[$index].id"
+					_selectedTaskId = "selectedTaskId"
+					_isBonusesBp = "battlePassType.isPaidEnhanced"
+				)
+			)
+		)
+
 
 		(block
 			(macro DEFAULT_MODAL_WINDOW_ANIMATION 4)
-			(element ModalWindowSystemPurchaseItemYesNoCloseButtons
-				_isDeficit = "isDeficit"
-				_okMethods = "[
+			(style (marginBottom = "MS"))
+			(element ModalWindowSystemPurchaseItemPriceAndInfo
+				_questionString = 'IDS_QUESTION_REPLACE_FOR'
+				_isDeficit = "isTaskRerollDeficit"
+				_isWarningText = "isTaskRerollDeficit"
+				_deficit = "rerollDeficit"
+				_priceInfo = "{
+					currency: SC.Common.CURRENCIES.GOLD,
+					finalPrice: taskRerollPrice
+				}"
+			)
+		)
+
+		(block
+			(macro DEFAULT_MODAL_WINDOW_ANIMATION 4.5)
+
+			(element ModalWindowSystemYesNoButtons
+				_isBtnOkDefaultFocused = false
+				_btnOkFocusIndex = 1
+				_btnNoFocusIndex = 2
+				_btnOkName = 'btn_ok'
+				_btnOkTooltipText = 'IDS_SSE_MOTIVATOR_TASK_CHOOSE_BUTTON_TOOLTIP'
+				_isForceBtnOkVisible = "!isTaskRerollDeficit"
+				_isBtnOkEnabled = "selectedTaskId > 0"
+				_btnOkMethods = "[
 					{
 						type: 'inputMapping.onAction',
 						name: 'MetaEventProxyUSS.rerollTask',
-						args: { poolIndex: _poolIndex,
-								taskId: taskId}
+						args: {
+							poolIndex: _poolIndex,
+							taskId: taskId
+						}
 					}
 				]"
+			)
+		)
+	)
+
+	(hblock
+		(macro DEFAULT_MODAL_WINDOW_ANIMATION 5)
+		(class $MiddleAlignedAbsolutely)
+		(style (bottom = "{720:M, 1080:XL}"))
+
+		(controller $Instance renderer='BattlePassPurchaseGoldButton'
+			(bind enabled "isTaskRerollDeficit")
+		)
+
+		(controller $Instance renderer='BattlePassPurchaseButton'
+			(bind enabled "!(battlePassType.isPaidEnhanced || isTaskRerollDeficit)")
+			(args
+				_text = 'IDS_META_EVENT_PURCHASE_BP_BONUSES'
+				_label = 'IDS_BATTLEPASS_PURCHASE_BUTTON_BONUSES'
+				_name = 'purchase_bp_bonuses_meta_event_tasks'
+				_type = "SC.Ui_styles.BUTTON_TYPE.SECONDARY"
+				_focusIndex = 1
+				_enabled = "!isBPDeficit"
+				_methods = "[
+					 {
+						type: 'inputMapping.onRequest',
+						name: 'purchaseBattlepassBonuses',
+						args: {}
+					}
+				]"
+				_hasDeficitTooltip = "isBPDeficit"
+				_priceInfo = "{
+					finalPrice: bpPrice,
+					accountCurrency: currentGoldBalance,
+					currency: SC.Common.CURRENCIES.GOLD
+				}"
+			)
+		)
+	)
+)
+
+(def element MetaEventTaskResetItem (_entityId:number = 0, _selectedTaskId:number = 0, _isBonusesBp:bool = false)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+		(var isSelected:bool = "_entityId == _selectedTaskId")
+		(var bgState:number = " isSelected				? SC.Ui_styles.BUTTON_STATE.SELECTED :
+								mouseHandler.mouseDown	? SC.Ui_styles.BUTTON_STATE.DOWN :
+								mouseHandler.rollOver	? SC.Ui_styles.BUTTON_STATE.OVER
+														: SC.Ui_styles.BUTTON_STATE.UP")
+	)
+
+	(style
+		(width = 344px)
+		(minHeight = 100%)
+	)
+
+	(element MotivatorTaskCardBackground
+		_bgState = "bgState"
+	)
+
+	(element SmallTaskItem
+		_entityId = "_entityId"
+		_isBonusesBp = "_isBonusesBp"
+		_isResetMW = true
+	)
+
+	(element MOUSE_HANDLER_CONTAINER
+		(macro STRUCT_MOUSE_DISPATCHER
+			_mouseHandler = "mouseHandler"
+		)
+
+		(macro STRUCT_SOUND_HANDLER
+			_mouseHandler = "mouseHandler"
+			_soundSet = "'button_secondary'"
+		)
+
+		(macro STRUCT_DISPATCH_HANDLER
+			_mouseHandler = "mouseHandler"
+			_dispatchedEv = "'evChangeSelectedTaskId'"
+			_dispatchParams = "{ selectedTaskId: _entityId}"
+		)
+	)
+)
+
+
+(def element ResourceDeficitTooltip (_priceInfo:dict = {})
+	(style (width = 350px))
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = 'IDS_NOT_ENOUGH_FUNDS'
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+			_text = 'IDS_NOT_ENOUGH_FUNDS'
+		)
+		(element TooltipSystemHorizontalDivider)
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element PriceTagWithLabel
+					_width = 100%
+					_label = 'IDS_COST'
+					_priceInfo = "{finalPrice: _priceInfo.finalPrice, currency: _priceInfo.currency}"
+				)
+			)
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element PriceTagWithDeficitAndLabelRow
+					_title = 'IDS_NOT_ENOUGH'
+					_priceInfo = "{
+						finalPrice: _priceInfo.finalPrice - _priceInfo.accountCurrency,
+						currency: _priceInfo.currency
+					}"
+				)
 			)
 		)
 	)

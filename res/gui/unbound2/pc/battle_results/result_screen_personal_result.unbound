@@ -1,4 +1,4 @@
-(def element PersonalResultSection (_isFirstTimeShown:bool)
+(def element PersonalResultSection (_isFirstTimeShown:bool, _arenaId:number)
 	(scope
 		(event evAddedToStage)
 		(event evStatsLoaded)
@@ -25,6 +25,7 @@
 			(bind enabled "isContentShown")
 			(args
 				_isAnimatedContentAppear = "isFirstTimeShown"
+				_arenaId = "_arenaId"
 			)
 		)
 	)
@@ -40,7 +41,7 @@
 	)
 )
 
-(def element RealPersonalResultSection (_isAnimatedContentAppear:bool)
+(def element RealPersonalResultSection (_isAnimatedContentAppear:bool, _arenaId:number)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
 		(macro PBS_LOADING_ANIMATION_SCOPE)
@@ -59,6 +60,7 @@
 		(var battleResultsStructuredEntity:dhEntity =		"getSingleEntity(CC.battleResultsStructured)")
 		(var battleResultsStructuredComponent:dhComponent =	"battleResultsStructuredEntity.battleResultsStructured")
 		(var battleResultsDataComponent:dhComponent =		"battleResultsStructuredEntity.dataComponent")
+		(var battleResultsComponent:dhComponent =			"battleResultsStructuredEntity.battleResultsComponent")
 		(var data:dict =				"battleResultsDataComponent.data ?: {}"		(event "battleResultsDataComponent.evDataChanged"))
 		(var gameData:dict =			"data.game_data")
 		(var personal:dict =			"data.personal")
@@ -79,6 +81,8 @@
 		(var isWaffentrager:bool = 		"gameMode == SC.Battle.GAME_MODE.WAFFENTRAGER")
 		(var isDeathmatch:bool = 		"gameMode == SC.Battle.GAME_MODE.DEATHMATCH")
 
+		(var eventCurrencyValue:number = "isWaffentrager ? personal.metaEventCurrencyValue : null")
+
 		(var isTrialsBattle:bool = "toBool(successRoundsCount) || toBool(totalRoundsCount)")
 		(var isFirstBattle:bool = "gameData.scenario == SC.Common.FIRST_BATTLE_INFO.FIRST_BATTLE")
 		(var battleTypeTitle:str = "	gameData.battleType == SC.Common.BATTLE_TYPES.EVENT_BATTLE	? 'IDS_' + toUpper(gameData.scenario) :
@@ -92,6 +96,8 @@
 		(var scenarioOrMapName:str = "gameMode == SC.Battle.GAME_MODE.PVE	? 'IDS_' + gameData.scenario + '_NAME'
 																			: gameData.map_name")
 
+		(var hasNomination:bool = "toBool(data.personal.nomination)")
+
 		(var isEconomicallyPunished:bool = "personal.isEconomicallyPunished")
 		(var isCustomBattle:bool = "gameData.battleType == SC.Common.BATTLE_TYPES.TRAINING_BATTLE ||
 									gameData.battleType == SC.Common.BATTLE_TYPES.TOURNAMENT_BATTLE")
@@ -99,6 +105,7 @@
 		(var isEarnedRewardBlockVisible:bool = "isEarnedBlockVisible && !isEconomicallyPunished")
 
 		(var sseTasks:dhCollection = "getCollectionByPath(CC.sseCorePersistent, 'byArenaId.' + gameData.arena_id)")
+		(var bettingTasks:dhCollection = "getCollectionByPath(CC.bettingPersistent, 'byArenaId.' + gameData.arena_id)")
 
 		(var causedDamageToShipsEntity:dhEntity = "getEntity(battleResultsStructuredComponent.causedDamage[0])")
 		(var causedDamageToShips:number = "causedDamageToShipsEntity.battleResultsEntry.values[0].value ?: 0")
@@ -114,6 +121,7 @@
 		(var arcEventTasksDoneList:array = "personal.arc_details.done ?: []")
 		(var shipAcesTasksList:array = "personal.shipAces ?: []")
 		(var sseTasksDoneList:array= "personal.tasksCollectionName.done ?: []")
+		(var bettingTasksList:array = "personal.bettingResults ?: []")
 
 		
 		(var campaignTasksInProgressList:array = "personal.campaignTasksResults.inProgress ?: []")
@@ -137,7 +145,8 @@
 		(var arcEventTasksDoneDelay:number = "strategicActionsTasksDoneDelay + strategicActionsTasksList.length * 0.2")
 		(var shipAcesTasksDelay:number = "arcEventTasksDoneDelay + arcEventTasksDoneList.length * 0.2")
 		(var sseTasksDoneDelay:number = "shipAcesTasksDelay + shipAcesTasksList.length * 0.2")
-		(var campaignTasksInProgressDelay:number = "sseTasksDoneDelay + sseTasksDoneList.length * 0.2")
+		(var bettingTasksDelay:number = "sseTasksDoneDelay + sseTasksDoneList.length * 0.2")
+		(var campaignTasksInProgressDelay:number = "bettingTasksDelay + bettingTasksList.length * 0.2")
 		(var arcEventTasksInProgressDelay:number = "campaignTasksInProgressDelay + campaignTasksInProgressList.length * 0.2")
 		(var sseTasksInProgressDelay:number = "arcEventTasksInProgressDelay + arcEventTasksInProgressList.length * 0.2")
 
@@ -158,18 +167,19 @@
 
 		(var hasResistanceRecognitionReward:bool = "personal.hasResistanceReward > 0")
 
-		(var areTasksShown:bool = "(sseTasksAmount || campaignTasksAmount || bonusTagsTasksAmount || rvrTasksAmount || shipAcesTasksAmount || strategicActionsTasksAmount) && !isReplayPlaying")
+		(var areTasksShown:bool = "(sseTasksAmount || campaignTasksAmount || bonusTagsTasksAmount || rvrTasksAmount || shipAcesTasksAmount || strategicActionsTasksAmount || bettingTasks.length) && !isReplayPlaying")
 
 		(var selfAccountEntity:dhEntity = "getSingleEntity(CC.accountSelf)")
 		(var emojiByOwnerCollection:dhCollection = "getCollectionByPath(CC.emoji, 'byOwnerId')")
 		(var selfOwnedEmojisCollection:dhCollection = "emojiByOwnerCollection.child(selfAccountEntity.accountSimple.dbId)")
+
+		(var isCompactView:bool = "stageSize.height < 800")
 	)
 
 	(dispatch "hasResistanceRecognitionReward && isAnimatedContentAppear ? 'evUpdateTotalExp' : ''"				dir="EventDirection.NONE"	delay="PBS_ELEMENT_BASE_ANIM_DELAY + 1.95"		on='addedToStage')
 	(dispatch "hasResistanceRecognitionReward && isAnimatedContentAppear ? 'evPlayResistanceIconSound' : ''"	dir="EventDirection.DOWN"	delay="PBS_ELEMENT_BASE_ANIM_DELAY + 0.8"		on='addedToStage')
 
 	(dispatch "isAnimatedContentAppear ? 'evSetAnimatedAppearOff' : ''"											dir="EventDirection.UP"		delay=0.1										on='addedToStage')
-
 
 	(class $Fullsize)
 	(style (align = "center"))
@@ -192,8 +202,6 @@
 					_isEnabled =	"isAnimatedContentAppear"
 					_delay =		"0"
 				)
-
-				(style (height = 80px))
 
 				(tf
 					(name = 'BattleResultText')
@@ -221,19 +229,42 @@
 					)
 
 					(controller $Animation
-						(bindcall play	delay =		"PBS_ELEMENT_BASE_ANIM_DELAY + 0.8"
-										duration =	0.3
-										from =		"{ alpha: 0, visualScaleX: 2, visualScaleY: 2, visualOffsetX: -40, visualOffsetY: -40 }"
-										to =		"{ alpha: 1, visualScaleX: 1, visualScaleY: 1, visualOffsetX: 0, visualOffsetY: 0 }"
-										easing =	"Easing.quad_out"
-										action =	"kill"
-										on =		'addedToStage'
-										(bind enabled "isAnimatedContentAppear")
+						(bindcall play
+							delay =		"PBS_ELEMENT_BASE_ANIM_DELAY + 0.8"
+							duration =	0.3
+							from =		"{ alpha: 0, visualScaleX: 2, visualScaleY: 2, visualOffsetX: -40, visualOffsetY: -40 }"
+							to =		"{ alpha: 1, visualScaleX: 1, visualScaleY: 1, visualOffsetX: 0, visualOffsetY: 0 }"
+							easing =	"Easing.quad_out"
+							action =	"kill"
+							on =		'addedToStage'
+							(bind enabled "isAnimatedContentAppear")
 						)
 					)
 
 					(element ResistanceRecognitionRewardAnimatedIcon
 						_playSound = "playResistanceIconSound"
+					)
+				)
+			)
+
+			(block
+				(bind visible "hasNomination")
+
+				(macro PBS_ELEMENTS_ANIMATION
+					_isEnabled =	"isAnimatedContentAppear"
+					_delay =		"0"
+				)
+
+				(style
+					(marginTop = "SXS")
+					(marginBottom = "M")
+				)
+				(controller $Instance renderer='NominationPlayerTitle'
+					(bind enabled "hasNomination")
+					(args
+						_nominationType = "data.personal.nomination"
+						_tier = "battleResultsComponent.players[personal.player.dbId].tier"
+						_isSmallSize = "isCompactView"
 					)
 				)
 			)
@@ -249,7 +280,7 @@
 				)
 
 				(tf
-					(class $TextDefaultBold26NM)
+					(bind class "isCompactView ? '$TextDefaultBold22NM' : '$TextDefaultBold26NM'")
 					(style
 						(marginBottom = "M")
 						(alpha = "TA")
@@ -271,6 +302,7 @@
 							_shipId = "personal.player.shipId"
 							_name = "personal.player.name"
 							_masteryRank = "personal.player.masteryRank"
+							_masteryTier = "personal.player.masteryTier"
 							_isTeamKiller = "abuseStatus && abuseStatus != SC.Common.ABUSE_STATUS.NORMAL"
 							_fontSize = "SIZE.LARGE"
 							_isSelf = true
@@ -320,8 +352,8 @@
 						(alpha = "TA")
 					)
 					(bind text "isBattleChallenge	? tr(battleTypeTitle)
-													: subst('IDS_PERSONAL_RESULT_SCENARIO_OR_MAP_NAME_DASH_BATTLETYPE', [],
-															{scenarioOrMapName: tr(scenarioOrMapName), battleTypeTitle: tr(battleTypeTitle)})")
+														: subst('IDS_PERSONAL_RESULT_SCENARIO_OR_MAP_NAME_DASH_BATTLETYPE', [],
+					{scenarioOrMapName: tr(scenarioOrMapName), battleTypeTitle: tr(battleTypeTitle)})")
 				)
 
 				(tf
@@ -338,7 +370,7 @@
 		(block
 			(bind visible "isEarnedBlockVisible")
 
-			(style (marginTop = "L"))
+			(style (bind marginTop "isCompactView ? M : L"))
 
 			(block
 				(macro PBS_ELEMENTS_ANIMATION
@@ -347,7 +379,8 @@
 				)
 
 				(tf
-					(class $TextDefaultBold26NM)
+					(bind class "isCompactView ? '$TextDefaultBold22NM' : '$TextDefaultBold26NM'")
+
 					(style
 						(marginBottom = "M")
 						(alpha = "TA")
@@ -380,7 +413,7 @@
 				(hblock
 					(bind visible "!isEconomicallyPunished")
 
-					(style (bind hgap "isEarnedRewardBlockVisible ? M : 0"))
+					(style (bind hgap "isEarnedRewardBlockVisible ? M : 0px"))
 
 					
 					(block
@@ -427,21 +460,22 @@
 
 							(controller $Animation
 								(controllerEvents	evBonusExpShown)
-								(bindcall play	delay =			"PBS_ELEMENT_BASE_ANIM_DELAY + 1.1"
-												duration =		0.15
-												from =			"{ alpha: 0 }"
-												to =			"{ alpha: 1 }"
-												easing =		"Easing.quad_out"
-												on =			'addedToStage'
-												onEndedEvent =	'evBonusExpShown'
-												(bind enabled "isAnimatedContentAppear")
+								(bindcall play
+									delay =			"PBS_ELEMENT_BASE_ANIM_DELAY + 1.1"
+									duration =		0.15
+									from =			"{ alpha: 0 }"
+									to =			"{ alpha: 1 }"
+									easing =		"Easing.quad_out"
+									on =			'addedToStage'
+									onEndedEvent =	'evBonusExpShown'
+									(bind enabled "isAnimatedContentAppear")
 								)
 								(bindcall play	delay =			0.4
-												duration =		0.3
-												from =			"{ alpha: 1, visualOffsetY: 0px }"
-												to =			"{ alpha: 0, visualOffsetY: 30px }"
-												easing =		"Easing.quad_out"
-												on =			'evBonusExpShown'
+									duration =		0.3
+									from =			"{ alpha: 1, visualOffsetY: 0px }"
+									to =			"{ alpha: 0, visualOffsetY: 30px }"
+									easing =		"Easing.quad_out"
+									on =			'evBonusExpShown'
 								)
 							)
 
@@ -452,11 +486,11 @@
 									(letterSpacing = -2)
 								)
 
-								(bind text "'+' + formatFloatingPoint(expResistanceValue, 0)")
+									(bind text "tr('IDS_SIGN_PLUS') + formatFloatingPoint(expResistanceValue, 0)")
+								)
 							)
 						)
-					)
-					
+						
 
 					
 					(block
@@ -487,21 +521,23 @@
 
 							(controller $Animation
 								(controllerEvents	evBonusExpShown)
-								(bindcall play	delay =			"PBS_ELEMENT_BASE_ANIM_DELAY + 1.1"
-												duration =		0.15
-												from =			"{ alpha: 0 }"
-												to =			"{ alpha: 1 }"
-												easing =		"Easing.quad_out"
-												on =			'addedToStage'
-												onEndedEvent =	'evBonusExpShown'
-												(bind enabled "isAnimatedContentAppear")
+								(bindcall play
+									delay =			"PBS_ELEMENT_BASE_ANIM_DELAY + 1.1"
+									duration =		0.15
+									from =			"{ alpha: 0 }"
+									to =			"{ alpha: 1 }"
+									easing =		"Easing.quad_out"
+									on =			'addedToStage'
+									onEndedEvent =	'evBonusExpShown'
+									(bind enabled "isAnimatedContentAppear")
 								)
-								(bindcall play	delay =			0.4
-												duration =		0.3
-												from =			"{ alpha: 1, visualOffsetY: 0px }"
-												to =			"{ alpha: 0, visualOffsetY: 30px }"
-												easing =		"Easing.quad_out"
-												on =			'evBonusExpShown'
+								(bindcall play
+									delay =			0.4
+									duration =		0.3
+									from =			"{ alpha: 1, visualOffsetY: 0px }"
+									to =			"{ alpha: 0, visualOffsetY: 30px }"
+									easing =		"Easing.quad_out"
+									on =			'evBonusExpShown'
 								)
 							)
 
@@ -512,7 +548,25 @@
 									(textColor = "SC.Ui_styles.SERVICE_COLORS.LIGHT_GREEN")
 								)
 
-								(bind text "'+' + formatFloatingPoint(freeExpResistanceValue, 0)")
+									(bind text "tr('IDS_SIGN_PLUS') + formatFloatingPoint(freeExpResistanceValue, 0)")
+								)
+							)
+						)
+						
+
+					
+					(block
+						(bind visible "gameData.battleType == SC.Common.BATTLE_TYPES.EVENT_BATTLE && eventCurrencyValue != null")
+						(macro PBS_ELEMENTS_ANIMATION
+							_isEnabled =	"isAnimatedContentAppear"
+							_delay =		"0.6"
+						)
+
+						(controller $Instance renderer='PBSEventCurrency'
+							(bind enabled "gameData.battleType == SC.Common.BATTLE_TYPES.EVENT_BATTLE && eventCurrencyValue != null")
+							(args
+								_value = "eventCurrencyValue"
+								_currency = "SC.Common.CURRENCIES.META_EVENT_PROGRESS_POINTS"
 							)
 						)
 					)
@@ -570,7 +624,7 @@
 
 			(style
 				(width = 100%)
-				(marginTop = "L")
+				(bind marginTop "isCompactView ? MS : L")
 			)
 
 			(block
@@ -579,27 +633,27 @@
 					_delay =		"ribbonsDelay - 0.1"
 				)
 				(tf
-					(class $TextDefaultBold26NM)
+					(bind class "isCompactView ? '$TextDefaultBold22NM' : '$TextDefaultBold26NM'")
 					(style
-						(marginBottom = "M")
 						(alpha = "TA")
+						(bind marginBottom "isCompactView ? S : M")
 					)
 					(text = 'IDS_BATTLE_EFFICIENCY')
 				)
 			)
 
-			(block
-				(macro PBS_ELEMENTS_ANIMATION
-					_isEnabled =	"isAnimatedContentAppear"
-					_delay =		"ribbonsDelay"
+				(block
+					(macro PBS_ELEMENTS_ANIMATION
+						_isEnabled =	"isAnimatedContentAppear"
+						_delay =		"ribbonsDelay"
+					)
+					(tf
+						(bind visible "!isPositiveBattleEfficiency")
+						(class $TextDefault18NM)
+						(style (textColor = "SC.Ui_styles.SERVICE_COLORS.ORANGE"))
+						(text = 'IDS_YOU_DIDNT_SHOW_RESULTS')
+					)
 				)
-				(tf
-					(bind visible "!isPositiveBattleEfficiency")
-					(class $TextDefault18NM)
-					(style (textColor = "SC.Ui_styles.SERVICE_COLORS.ORANGE"))
-					(text  = 'IDS_YOU_DIDNT_SHOW_RESULTS')
-				)
-			)
 
 			(htile
 				(bind visible "isPositiveBattleEfficiency")
@@ -662,7 +716,7 @@
 		(block
 			(bind visible "areTasksShown")
 
-			(style (marginTop = "L"))
+			(style (bind marginTop "isCompactView ? MS : L"))
 
 			(block
 				(macro PBS_ELEMENTS_ANIMATION
@@ -671,10 +725,10 @@
 				)
 
 				(tf
-					(class $TextDefaultBold26NM)
+					(bind class "isCompactView ? '$TextDefaultBold22NM' : '$TextDefaultBold26NM'")
 					(style
-						(marginBottom = "M")
 						(textColor = "RESULT_TITLE_COLOR.DEFAULT")
+						(bind marginBottom "isCompactView ? S : M")
 					)
 					(text = 'IDS_TASKS')
 				)
@@ -686,91 +740,99 @@
 					(align = "middle")
 				)
 
-				
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "bonusTagsTasksList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"bonusTagsTasksList[$index]"
-						_animationDelay =			"bonusTagDelay"
+					
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "bonusTagsTasksList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"bonusTagsTasksList[$index]"
+							_animationDelay =			"bonusTagDelay"
+						)
 					)
-				)
 
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "campaignTasksDoneList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_campaignData =				"campaignTasksDoneList[$index]"
-						_animationDelay =			"campaignTasksDoneDelay"
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "campaignTasksDoneList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_campaignData =				"campaignTasksDoneList[$index]"
+							_animationDelay =			"campaignTasksDoneDelay"
+						)
 					)
-				)
 
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "strategicActionsTasksList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"strategicActionsTasksList[$index]"
-						_animationDelay =			"strategicActionsTasksDoneDelay"
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "strategicActionsTasksList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"strategicActionsTasksList[$index]"
+							_animationDelay =			"strategicActionsTasksDoneDelay"
+						)
 					)
-				)
 
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "arcEventTasksDoneList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"arcEventTasksDoneList[$index]"
-						_animationDelay =			"arcEventTasksDoneDelay"
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "arcEventTasksDoneList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"arcEventTasksDoneList[$index]"
+							_animationDelay =			"arcEventTasksDoneDelay"
+						)
 					)
-				)
 
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "shipAcesTasksList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"shipAcesTasksList[$index]"
-						_animationDelay =			"shipAcesTasksDelay"
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "shipAcesTasksList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"shipAcesTasksList[$index]"
+							_animationDelay =			"shipAcesTasksDelay"
+						)
 					)
-				)
 
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "sseTasksDoneList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"sseTasksDoneList[$index]"
-						_animationDelay =			"sseTasksDoneDelay"
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "sseTasksDoneList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"sseTasksDoneList[$index]"
+							_animationDelay =			"sseTasksDoneDelay"
+						)
 					)
-				)
-				
-
-				
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "campaignTasksInProgressList.length")
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+					(bind count "bettingTasksList.length")
 					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_campaignData =				"campaignTasksInProgressList[$index]"
-						_entityId =					0
-						_animationDelay =			"campaignTasksInProgressDelay"
-					)
-				)
-
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "arcEventTasksInProgressList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"arcEventTasksInProgressList[$index]"
-						_animationDelay =			"arcEventTasksInProgressDelay"
-					)
-				)
-
-				(controller $Repeat renderer='PostBattleResultItemRenderer'
-					(bind count "sseTasksInProgressList.length")
-					(args
-						_appearAnimationEnabled =	"isAnimatedContentAppear"
-						_entityId =					"sseTasksInProgressList[$index]"
-						_animationDelay =			"sseTasksInProgressDelay"
+						_appearAnimationEnabled = "isAnimatedContentAppear"
+						_entityId = "bettingTasksList[$index]"
+						_animationDelay = "bettingTasksDelay"
 					)
 				)
 				
+
+					
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "campaignTasksInProgressList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_campaignData =				"campaignTasksInProgressList[$index]"
+							_entityId =					0
+							_animationDelay =			"campaignTasksInProgressDelay"
+						)
+					)
+
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "arcEventTasksInProgressList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"arcEventTasksInProgressList[$index]"
+							_animationDelay =			"arcEventTasksInProgressDelay"
+						)
+					)
+
+					(controller $Repeat renderer='MiniatureTaskCardRenderer'
+						(bind count "sseTasksInProgressList.length")
+						(args
+							_appearAnimationEnabled =	"isAnimatedContentAppear"
+							_entityId =					"sseTasksInProgressList[$index]"
+							_animationDelay =			"sseTasksInProgressDelay"
+						)
+					)
+					
 
 				(block
 					(macro PBS_ELEMENTS_ANIMATION
@@ -796,21 +858,26 @@
 							_width = 192px
 							_label = "subst('IDS_SUBST_PL_SSE_POSTBATTLE_TASKS_TOTAL', [], {taskCount: sseTasks.length}, sseTasks.length)"
 							_name = 'all_tasks'
-							_methods = "[	{	type: 'inputMapping.onRequest',
-												name: 'showPostBattleSSE',
-												args: { tasksCollectionName: 'byArenaId.' + gameData.arena_id }}]"
+							_methods = "[
+								{
+									type: 'inputMapping.onRequest',
+									name: 'showPostBattleSSE',
+									args: { tasksCollectionName: 'byArenaId.' + gameData.arena_id,
+																pinnedTasksData:		personal.motivatorBattleTasks,
+																arenaId:				_arenaId}}]"
+							)
 						)
 					)
 				)
 			)
+			
 		)
-		
 	)
-)
 
 (def element PBSPlayerWithShip (	_shipId:number = 0,
 									_fontSize:number="SIZE.SMALL",
 									_masteryRank:number = 0,
+									_masteryTier:number = 0,
 									_isSelf:bool = false,
 									_isEnemy:bool = false,
 									_isBot:bool = false,
@@ -850,6 +917,7 @@
 	)
 
 	(tf
+		(bind visible "_name")
 		(bind class "fontClass")
 		(style
 			(elideMode = true)
@@ -868,15 +936,26 @@
 
 		(style
 			(marginTop = "-XXS")
-			(marginLeft = "XS")
 			(marginRight = "XS")
+			(bind marginLeft "_name ? XS : 0px")
 		)
 
 		(controller $Instance renderer='ShipMasteryIcon'
 			(bind enabled "toBool(_masteryRank)")
 			(args
 				_rank = "_masteryRank"
+				_tier = "_masteryTier"
 			)
+		)
+
+		(controller $Tooltip
+			(renderer = 'ShipMasteryLeagueTierTooltip')
+			(bind enabled "_masteryRank && _masteryTier")
+			(args
+				_rank = "_masteryRank"
+				_tier = "_masteryTier"
+			)
+			(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 		)
 	)
 
@@ -919,6 +998,7 @@
 				(args
 					_shipId = "_killer.shipId"
 					_masteryRank = "_killer.masteryRank"
+					_masteryTier = "_killer.masteryTier"
 					_isSelf = "_killer.relation == 0"
 					_isEnemy = "_killer.relation == 2"
 					_isBot = "_killer.dbId < 0"
@@ -987,6 +1067,28 @@
 			(marginLeft = "XS")
 			(marginBottom = -10px)
 		)
+		(element Currency
+			_currency =		"_currency"
+			_size =			"SIZE.EXTRA_LARGE"
+		)
+	)
+)
+
+(def element PBSEventCurrency (_value:number, _currency:str)
+	(name = 'PBSEventCurrency')
+	(style (flow = "horizontal"))
+
+	(tf
+		(class $TextDefaultBold50NMWithoutShadow)
+		(style
+			(letterSpacing = -2)
+			(alpha = "TA")
+		)
+		(bind text "formatSeparator(_value)")
+	)
+
+	(block
+		(style (marginLeft = "XS"))
 
 		(element Currency
 			_currency =		"_currency"
@@ -1068,16 +1170,23 @@
 	)
 )
 
-(def element PostBattleResultItemRenderer (_appearAnimationEnabled:bool = true, _entityId:number = 0, _campaignData:dict = {}, _animationDelay:number = 0)
+(def element MiniatureTaskCardRenderer (	_appearAnimationEnabled:bool = true,
+											_entityId:number = 0,
+											_campaignData:dict = {},
+											_animationDelay:number = 0,
+											_isInBattle:bool = false)
 	(macro DEFAULT_MODAL_WINDOW_SCOPE_EVENTS)
 	(scope
 		(var entity:dhEntity = "getEntity(_entityId)")
-		(var renderer:str = "	entity.hasComponent(CC.bonusTag)						? 'PostBattleBonusTagTask' :
-								entity.hasComponent(CC.strategicActionsTaskPersistent)	? 'PostBattleStrategicActionTask' :
-								_campaignData											? 'PostBattleCampaignTasksItem' :
-								entity.hasComponent(CC.shipAcesPersistent)				? 'PostBattleShipAcesTask' :
-								entity.hasComponent(CC.arcEventTaskPersistent)			? 'PostBattleRvrTask'
-																						: 'PostBattleSseTask'")
+		(var newbieQuestEntity:dhEntity = "getPrimaryEntity(CC.newbieQuest, entity.sseCore.id)" )
+		(var renderer:str = "	entity.hasComponent(CC.bonusTag)						? 'MiniatureBonusTagTaskCard' :
+								entity.hasComponent(CC.strategicActionsTaskPersistent)	? 'MiniatureStrategicActionTaskCard' :
+								_campaignData											? 'MiniatureCampaignTaskCard' :
+								entity.hasComponent(CC.shipAcesPersistent)				? 'MiniatureShipAcesTaskCard' :
+								entity.hasComponent(CC.bettingPersistent)				? 'MiniatureBettingTaskCard' :
+								entity.hasComponent(CC.arcEventTaskPersistent)			? 'MiniatureRvrTaskCard' :
+								newbieQuestEntity										? 'MiniatureNewbieTaskCard'
+																						: 'MiniatureSseTaskCard'")
 	)
 
 	(macro PBS_ELEMENTS_ANIMATION
@@ -1088,13 +1197,14 @@
 	(controller $Instance
 		(bind renderer "renderer")
 		(args
+			_isInBattle = "_isInBattle"
 			_entityId = "entity.id"
 			_campaignData = "_campaignData"
 		)
 	)
 )
 
-(def element PostBattleBonusTagTask (_entityId:number = 0)
+(def element MiniatureBonusTagTaskCard (_entityId:number = 0)
 	(scope
 		(var bonusTagEntity:dhEntity = "getEntity(_entityId)")
 		(var bonusTagType:str = "bonusTagEntity.bonusTag.type")
@@ -1110,6 +1220,7 @@
 		(renderer = 'BonusTagsTooltip')
 		(args
 			_isReceived = true
+			_isInPBS = true
 			_isShortHeader = "bonusTagType == BONUS_TYPE_SNOWFLAKE"
 			_bonusTagId = "bonusTagEntity.id"
 		)
@@ -1136,12 +1247,25 @@
 	)
 )
 
-(def element PostBattleCampaignTasksItem (_campaignData:dict = {})
+(def element MiniatureCampaignTaskCard (_campaignData:dict = {}, _isInBattle:bool = false)
 	(scope
-		(var isTaskDone:bool =		"_campaignData.isDone")
-
 		(var campaignTaskEntity:dhEntity =		"getPrimaryEntity(CC.campaignTaskParams, _campaignData.id)")
 		(var campaignTaskParams:dhComponent =	"campaignTaskEntity.campaignTaskParams")
+		(var campaignTaskPlayer:dhComponent =	"campaignTaskEntity.campaignTaskPlayer")
+
+		(var sseBattleProgress:dhComponent = "campaignTaskEntity.sseBattleProgress")
+		(var battleTaskDone:bool = "sseBattleProgress.isDone ?: false" (event "sseBattleProgress.evIsDoneChanged"))
+		(var battleTaskProgress:number = "sseBattleProgress.progress ?: 0" (event "sseBattleProgress.evProgressChanged"))
+
+		(var isTaskDone:bool = "battleTaskDone ||
+								_campaignData.isDone ||
+								isIn(campaignTaskPlayer.state, [SC.Ui_common.CAMPAIGN_STATE.DONE, SC.Ui_common.CAMPAIGN_STATE.COMPLETED])")
+
+		(var sseConditionEntity:dhEntity = "getEntity(campaignTaskParams.restrictionsEntityId)")
+		(var taskDescriptionData:dict = "sseConditionEntity.sseConditions.taskDescriptionData" (event "sseConditionEntity.sseConditions.evConditionSetChanged"))
+
+		(var campaingTaskPlayer:dhComponent = "campaignTaskEntity.campaignTaskPlayer")
+		(var isNotSuitable:bool = "!campaingTaskPlayer.isShipSuitable || !campaingTaskPlayer.isBattleTypeSuitable" (event "campaingTaskPlayer.evIsShipSuitableChanged") (event "campaingTaskPlayer.evIsBattleTypeSuitableChanged"))
 
 		(var campaignMissionEntity:dhEntity =		"getPrimaryEntity(CC.campaignMissionParams, campaignTaskParams.missionID)")
 		(var campaignMissionParams:dhComponent =	"campaignMissionEntity.campaignMissionParams")
@@ -1164,13 +1288,15 @@
 														: subst('IDS_CAMPAIGN_TASK_NUMBER', [], { _taskNumber: taskNumber })")
 
 		(var missionInfo:str = "subst('IDS_CAMPAIGN_MISSION_NUMBER', [], { _missionNumber: missionNumber })")
+
+		(var progressBeforeBattle:number = "min(taskProgress / maxProgress, 1)")
+		(var progressInBattle:number = "min(battleTaskProgress / maxProgress, 1 - progressBeforeBattle)")
 	)
 
 	(style
 		(align = "middle")
-		(bind width "isTaskDone ? 160px : 210px")
-		(height = 70px)
-		(backgroundColor = "NO_COLOR")
+		(bind width "	_isInBattle	? 270px
+									: 210px")
 	)
 
 	(controller $Tooltip
@@ -1178,14 +1304,17 @@
 		(args
 			_taskId = "_campaignData.id"
 			_hasMouseInstruction = false
+			_isInBattle = "_isInBattle"
+			_battleProgress = "battleTaskProgress"
+			_battleTaskDone = "battleTaskDone"
 		)
 		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
 	)
 
 	(hblock
 		(style
+			(align = "middle")
 			(width = 100%)
-			(height = 60px)
 			(hgap = "S")
 		)
 
@@ -1196,41 +1325,74 @@
 					(width = 60px)
 					(height = 60px)
 					(backgroundSize = "cover")
-					(bind alpha "isTaskDone ? 0.5 : 1")
+					(bind alpha "isTaskDone || isNotSuitable ? 0.5 : 1")
 					(bind backgroundImage "'url:../campaigns/campaign_logo/' + campaignParams.background + '_logo.png'")
 				)
 			)
 
 			(block
-				(bind visible "isTaskDone")
-				(class $FullsizeAbsolute)
-				(style (align = "center|middle"))
+				(bind visible "isNotSuitable && !isTaskDone")
+				(class $MiddleVHAbsolutely)
+				(style
+					(width = 48px)
+					(height = 48px)
+					(backgroundImage = 'url:../service_kit/icons/icon_task_attention.png')
+				)
+			)
 
-				(block
-					(style
-						(width = 48px)
-						(height = 48px)
-						(backgroundImage = 'url:../reward_categories/icon_check.png')
-					)
+
+
+			(block
+				(bind visible "isTaskDone")
+				(class $MiddleVHAbsolutely)
+				(style
+					(width = 48px)
+					(height = 48px)
+					(backgroundImage = 'url:../reward_categories/icon_check.png')
 				)
 			)
 		)
 
 		
 		(block
-			(class $Fullsize)
-			(style (align = "middle"))
+			(style
+				(align = "middle")
+				(width = 100%)
+				(bind alpha "isTaskDone || isNotSuitable ? 0.75 : 1")
+			)
 
-			(tf
-				(class $TextDefaultBold18NM)
-				(style
-					(width = 100%)
-					(alpha = "TA")
+			(hblock
+				(style (align = "middle"))
+				(tf
+					(class $TextDefaultBold18NM)
+					(style (alpha = "TA"))
+					(bind text "_isInBattle ? tr(taskName) + tr('IDS_COLON') : taskName")
 				)
-				(bind text "taskName")
+
+				(tf
+					(bind visible "_isInBattle")
+					(class $TextDefault18NM)
+					(style
+						(marginLeft = "S")
+						(alpha = "TC")
+					)
+					(bind text "missionInfo")
+				)
 			)
 
 			(tf
+				(bind visible "_isInBattle")
+				(class $TextDefaultNM)
+				(style
+					(width = 100%)
+					(marginTop = "SXS")
+					(alpha = "TC")
+				)
+				(bind text "taskDescriptionData.ids_short")
+			)
+
+			(tf
+				(bind visible "!_isInBattle")
 				(class $TextDefaultNM)
 				(style
 					(width = 100%)
@@ -1245,20 +1407,37 @@
 					(width = 100%)
 					(bind marginTop "!isTaskDone ? SXS : 0px")
 				)
-				(controller $Instance renderer='DefaultProgressBar'
+				(controller $Instance renderer='DoubleProgressBar'
 					(bind enabled "!isTaskDone")
 					(args
-						_width =	100%
-						_progress =	"taskProgress / maxProgress"
-						_color =	"SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+						_width = 100%
+						_progress1 = "progressBeforeBattle"
+						_color1 = "_isInBattle ? SC.Ui_styles.SERVICE_COLORS.WHITE : SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+						_progress2 = "progressInBattle"
 					)
 				)
 			)
+
+			(block
+				(bind visible "_isInBattle")
+				(style (marginTop = "XS"))
+
+				(controller $Instance renderer='DefaultDividedCounter'
+					(bind enabled "_isInBattle && !isTaskDone")
+					(args
+						_curValueTextClass = '$TextDefaultNM'
+						_curValue = "min(battleTaskProgress + taskProgress, maxProgress)"
+						_maxValue = "maxProgress"
+						_doNotHideOnZeroMaxValue = true
+					)
+				)
+			)
+
 		)
 	)
 )
 
-(def element PostBattleStrategicActionTask (_entityId:number = 0)
+(def element MiniatureStrategicActionTaskCard (_entityId:number = 0)
 	(scope
 		(var strategicActionsTaskEntity:dhEntity = "getEntity(_entityId)")
 	)
@@ -1392,7 +1571,7 @@
 	)
 )
 
-(def element PostBattleShipAcesTask (_entityId:number = 0)
+(def element MiniatureShipAcesTaskCard (_entityId:number = 0)
 	(scope
 		(var ssePostBattleEntity:dhEntity = "getEntity(_entityId)")
 		(var sseId:number = "ssePostBattleEntity.id")
@@ -1408,7 +1587,7 @@
 	)
 
 	(controller $Tooltip
-		(renderer = 'PostBattleShipAcesTaskTooltip')
+		(renderer = 'MiniatureShipAcesTaskCardTooltip')
 		(args
 			_entityId = "sseId"
 			_taskDescription = "taskDescriptionData.ids"
@@ -1436,7 +1615,7 @@
 	)
 )
 
-(def element PostBattleShipAcesTaskTooltip (_entityId:number = 0, _taskDescription:str = '')
+(def element MiniatureShipAcesTaskCardTooltip (_entityId:number = 0, _taskDescription:str = '')
 	(scope
 		(var sseEntity:dhEntity = "getEntity(_entityId)")
 		(var shipId:number = "sseEntity.shipAcesPersistent.shipId")
@@ -1504,7 +1683,7 @@
 	)
 )
 
-(def element PostBattleRvrTask (_entityId:number = 0)
+(def element MiniatureRvrTaskCard (_entityId:number = 0)
 	(scope
 		(var arcEventTaskEntity:dhEntity = "getEntity(_entityId)")
 		(var progressWithRewardsPersistent:dhComponent = "arcEventTaskEntity.progressWithRewardsPersistent")
@@ -1531,7 +1710,7 @@
 	)
 
 	(controller $Tooltip
-		(renderer = 'PostBattleRvrTaskTooltip')
+		(renderer = 'MiniatureRvrTaskCardTooltip')
 		(args
 			_entityId = "arcEventTaskEntity.id"
 			_taskDescription = "taskDescriptionData.ids"
@@ -1570,15 +1749,15 @@
 			(controller $Instance renderer = 'DoubleProgressBar'
 				(bind enabled "!isDone")
 				(args
-					_progress1 =	"progressBeforeBattle"
-					_progress2 =	"progressAfterBattle"
+					_progress1 = "progressBeforeBattle"
+					_progress2 = "progressAfterBattle"
 				)
 			)
 		)
 	)
 )
 
-(def element PostBattleRvrTaskTooltip (	_entityId:number = 0,
+(def element MiniatureRvrTaskCardTooltip (	_entityId:number = 0,
 										_currentValue:number = 0,
 										_maxValue:number = 0,
 										_valueIncrement:number = 0,
@@ -1692,8 +1871,230 @@
 	)
 )
 
-(def element PostBattleSseTask (_entityId:number = 0)
+(def element MiniatureBettingTaskCard (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE")
 	(scope
+		(var betEntity:dhEntity = "getEntity(_entityId)")
+		(var betting:dhComponent = "betEntity.bettingPersistent")
+		(var conditionId:number = "betEntity.sseTask.conditions[0]")
+		(var isSingleBattle:bool = "betting.battles == 1")
+
+		(struct bettingState = GET_BETTING_STATE(_stateFlag = "betting.state"))
+		(var isTryEnded:bool = "!bettingState.isCompletedFlag && betting.battlesLeft == 0")
+		(var isBetFailed:bool = "isTryEnded && betting.currentTry == betting.tries")
+		(var isProgressVisible:bool = "!bettingState.isCompletedFlag && !isSingleBattle && betting.isApplicable && !isBetFailed")
+		(var isStateIconShown:bool = "bettingState.isCompletedFlag || !betting.isApplicable || isBetFailed")
+	)
+
+	(style
+		(flow = "horizontal")
+		(backgroundColor = "NO_COLOR")
+		(align = "middle")
+	)
+
+	(controller $Tooltip
+		(renderer = 'MiniatureBettingTaskCardTooltip')
+		(args
+			_entityId = "_entityId"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+
+	(block
+		(block
+			(style (bind alpha "isStateIconShown ? 0.5 : 1"))
+			(element BettingStereotypeIcon
+				_type = "betting.type"
+				_rarity = "betting.rarity"
+				_customSize = 60px
+			)
+		)
+		(block
+			(bind visible "isStateIconShown")
+			(style
+				(position = "absolute")
+				(top = 6px)
+				(left = 6px)
+				(width = 48px)
+				(height = 48px)
+				(bind backgroundImage "bettingState.isCompletedFlag || isBetFailed	? 'url:../reward_categories/icon_check.png'
+																					: 'url:../service_kit/icons/icon_task_attention.png'")
+			)
+		)
+	)
+
+	(block
+		(style
+			(width = 136px)
+			(marginLeft = "S")
+			(bind alpha "isStateIconShown ? TC : 1")
+		)
+
+		(element BettingInfoTitle
+			_betName = "betting.betName"
+			_rarity = "betting.rarity"
+			_isAutoWidth = false
+		)
+
+		(block
+			(style
+				(bind width "isProgressVisible ? 120px : 0px")
+				(bind marginTop "isProgressVisible ? S : 0px")
+			)
+			(controller $Instance renderer='SseProgress'
+				(bind enabled "isProgressVisible")
+				(args
+					_sseEntityId = "_entityId"
+					_conditionId = "conditionId"
+					_isPostBattleSseItem = true
+				)
+			)
+		)
+	)
+)
+
+(def element MiniatureBettingTaskCardTooltip (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE", _isRewardsBlockVisible:bool = true)
+	(scope
+		(var betEnity:dhEntity = "getEntity(_entityId)")
+		(var betting:dhComponent = "betEnity.bettingPersistent")
+		(var conditionId:number = "betEnity.sseTask.conditions[0]")
+		(var isSingleBattle:bool = "betting.battles == 1")
+
+		(var sseConditionEntity:dhEntity = "getEntity(conditionId)")
+		(var taskDescriptionData:dict = "sseConditionEntity.sseConditions.taskDescriptionData")
+		(var achievements:array = "taskDescriptionData.achievements ?: []")
+
+		(struct bettingState = GET_BETTING_STATE(_stateFlag = "betting.state"))
+		(var isTryFinished:bool = "betting.battlesLeft == 0")
+		(var isTryEnded:bool = "!bettingState.isCompletedFlag && isTryFinished")
+		(var isBetFailed:bool = "isTryEnded && betting.currentTry == betting.tries")
+		(var isProgressVisible:bool = "!bettingState.isCompletedFlag && !isSingleBattle && !isBetFailed")
+		(var betStatusInfo:dict = "	isBetFailed						? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+																		text: 'IDS_TASK_NOT_DONE'} :
+									!betting.isApplicable			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																		text: 'IDS_BETTING_TRIES_STATUS_UNAVAILABLE'} :
+									bettingState.isPaused			? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION,
+																		text: 'IDS_BETTING_TRIES_STATUS_PAUSE'} :
+									bettingState.isCompletedFlag	? {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+																		text: 'IDS_TASK_COMPLETED'}
+																	: {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+																		text: 'IDS_TASK_IN_PROGRESS'}")
+	)
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element BettingInfoTitle
+			_textSize = "SC.Ui_styles.SIZE.MEDIUM"
+			_betName = "betting.betName"
+			_rarity = "betting.rarity"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus = "betStatusInfo.unifiedStatus"
+			_text = "betStatusInfo.text"
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemProgressDividedCounter'
+				(bind enabled "bettingState.isInProgress")
+				(args
+					_title = 'IDS_BETTING_TRIES_LEFT_COLON'
+					_currentValue = "betting.currentTry"
+					_maxValue = "betting.tries"
+					_isAutoWidth = true
+					_isCurrentValueHighlighted = true
+				)
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "bettingState.isInProgress")
+			)
+		)
+
+		(element TOOLTIP_SYSTEM_ELEMENTS_GROUP
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT
+				(element TooltipSystemDescriptionText
+					_descriptionText = "taskDescriptionData.ids"
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled = "isProgressVisible"
+				(controller $Instance renderer='TooltipSystemProgressBarBlock'
+					(bind enabled "isProgressVisible")
+					(args
+						_currentValue = "taskDescriptionData.currentProgress"
+						_maxValue = "taskDescriptionData.maxProgress"
+					)
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled = "achievements.length > 0"
+				(controller $Instance renderer='SSETooltipAchievements'
+					(bind enabled "achievements")
+					(args
+						_achievements = "achievements"
+					)
+				)
+			)
+
+			(element TOOLTIP_SYSTEM_GROUP_ELEMENT _isEnabled = "isProgressVisible"
+				(controller $Instance renderer='TooltipSystemCounterLine'
+					(bind enabled "isProgressVisible && !isTryFinished")
+					(args
+						_title = 'IDS_BETTING_BATTLES_LEFT_COLON'
+						_count = "betting.battlesLeft"
+						_isAutoWidth = true
+					)
+				)
+				(controller $Instance renderer='TooltipSystemDescriptionText'
+					(bind enabled "isProgressVisible && isTryFinished")
+					(args
+						_descriptionText = 'IDS_BETTING_TRY_FINISHED'
+					)
+				)
+			)
+		)
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemSseConditions'
+				(bind enabled "!bettingState.isCompletedFlag")
+				(args
+					_conditionId = "conditionId"
+					_restrictionsIDS = 'IDS_SSE_TASK_RESTRICTIONS_COLON'
+				)
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "!bettingState.isCompletedFlag && _isRewardsBlockVisible")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemDHRewards'
+				(bind enabled "_isRewardsBlockVisible")
+				(args
+					_rewardsTitle = 'IDS_BETTING_REWARDS_LIST_TITLE'
+					_rewards = "betEnity.sseTask.rewards"
+				)
+			)
+		)
+	)
+)
+
+(def element MiniatureSseTaskCard (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE", _isInBattle:bool = false)
+	(scope
+		(macro SERVER_TIME_SCOPE)
+
 		(struct mouseHandler = MOUSE_HANDLER())
 
 		(var ssePostBattleEntity:dhEntity = "getEntity(_entityId)")
@@ -1703,9 +2104,30 @@
 		(var sseChain:dhComponent = "ssePostBattleEntity.sseChain")
 		(var sseCorePersistent:dhComponent = "ssePostBattleEntity.sseCorePersistent")
 
+		(var isPrimeTime:bool =		"ssePostBattleEntity.hasComponent(CC.ssePrimeTime)")
+		(var isPostBattle:bool =	"ssePostBattleEntity.hasComponent(CC.sseCorePersistent)")
+		(var isSseOpenEnded:bool =	"ssePostBattleEntity.hasComponent(CC.sseOpenEnded)")
+
+		(var primeTimeEnd:number = "ssePostBattleEntity.ssePrimeTime.endAt ?: 0" (event "ssePostBattleEntity.ssePrimeTime.evChanged"))
+		(var sseCoreStopTimeStamp:number = "ssePostBattleEntity.sseCore.stop ?: 0" (event "ssePostBattleEntity.sseCore.evChanged"))
+		(var progressFreezeAt:number = "ssePostBattleEntity.sseOpenEnded.freezeAt ?: 0" (event "ssePostBattleEntity.sseOpenEnded.evChanged"))
+		(var ssePostBattleStopTimeStamp:number = "ssePostBattleEntity.sseCorePersistent.stop ?: 0")
+
+		(var sseStopTimeStamp:number = "isPrimeTime		? primeTimeEnd :
+										isSseOpenEnded	? progressFreezeAt :
+										isPostBattle	? ssePostBattleStopTimeStamp
+														   : sseCoreStopTimeStamp")
+		(var timeLeft:number = "sseStopTimeStamp - serverTime")
+
+		(var sseBattleProgress:dhComponent = "ssePostBattleEntity.sseBattleProgress")
+		(var battleTaskStatus:number = "sseBattleProgress.status ?: SC.Common.BATTLE_TASK_STATUS.OK")
+		(var battleTaskDone:bool = "sseBattleProgress.isDone ?: false" (event "sseBattleProgress.evIsDoneChanged"))
+		(var battleTaskProgress:number = "sseBattleProgress.progress ?: 0" (event "sseBattleProgress.evProgressChanged"))
+
 		(var doneConditionSetIndex:number =	"sseCorePersistent.doneConditionSetIndex")
 		(var isClaimed:bool =				"sseCorePersistent.isClaimed"	(event "sseCorePersistent.evIsClaimedChanged"))
-		(var isDone:bool =					"sseCorePersistent.isDone")
+		(var isDone:bool =					"sseCorePersistent.isDone || battleTaskDone")
+		(var sseTag:str =					"sseCorePersistent.tag")
 		(var taskConditions:array =			"sseTask.conditions")
 		
 		(var isManualRewardClaim:bool =	"sseChain.claimRewards || sseEpic.claimRewards || sseTask.claimRewards")
@@ -1713,9 +2135,11 @@
 
 		(var isEpic:bool = "ssePostBattleEntity.hasComponent(CC.sseEpic)")
 		(var isChain:bool = "ssePostBattleEntity.hasComponent(CC.sseChain)")
-		(var isSseOpenEnded:bool = "ssePostBattleEntity.hasComponent(CC.sseOpenEnded)")
 		(var isOrTask:bool = "taskConditions.length > 1")
 		(var isTask:bool = "!(isEpic || isChain)")
+
+		(var isNotSuitable:bool = "battleTaskStatus != SC.Common.BATTLE_TASK_STATUS.OK")
+		(var isExpired:bool = "timeLeft <= 0")
 
 		(var sseConditionEntityId:number = "	!isTask ? null :
 												!isDone ? taskConditions[0]
@@ -1723,6 +2147,10 @@
 
 		(var sseConditions:dhComponent = "getEntity(sseConditionEntityId).sseConditions")
 		(var battleProgress:number = "sseConditions.taskDescriptionData.battleProgress ?: 0")
+
+		
+		(var isAlbumEventCriminalCaught:bool = "sseTag == ALBUM_EVENT_CRIMINAL_CAUGHT_TAG")
+		
 	)
 
 	(bindcall externalCall "isClaimable ? 'inputMapping.onRequest' : ''" "['showSseClaimWindow', { sseId: sseId }]"	init=false watch=false	on='leftClick')
@@ -1748,7 +2176,20 @@
 	)
 
 	(controller $Tooltip
-		(renderer = 'PostBattleSseTaskTooltip')
+		(renderer = 'MiniatureSseTaskCardTooltip')
+		(bind enabled "!isAlbumEventCriminalCaught")
+		(args
+			_entityId = "_entityId"
+			_battleTaskStatus = "battleTaskStatus"
+			_battleTaskProgress = "battleTaskProgress"
+			_isInBattle = true
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+
+	(controller $Tooltip
+		(renderer = 'MiniatureSseTaskCardRareBeastCaughtTooltip')
+		(bind enabled "isAlbumEventCriminalCaught")
 		(args
 			_entityId = "_entityId"
 		)
@@ -1757,15 +2198,41 @@
 
 	(block
 		(style (hitTest = false))
-		(element SseRewardCategory
-			_sseEntityId = "sseId"
+		(block
+			(style (bind alpha "isNotSuitable || isDone || isExpired ? 0.5 : 1"))
+			(element SseRewardCategory
+				_sseEntityId = "sseId"
+			)
 		)
+
+		(block
+			(bind visible "(isNotSuitable || isExpired) && !isDone")
+			(class $MiddleVHAbsolutely)
+			(style
+				(width = 48px)
+				(height = 48px)
+				(backgroundImage = 'url:../service_kit/icons/icon_task_attention.png')
+			)
+		)
+
+
+		(block
+			(bind visible "isDone")
+			(class $MiddleVHAbsolutely)
+			(style
+				(width = 48px)
+				(height = 48px)
+				(backgroundImage = 'url:../reward_categories/icon_check.png')
+			)
+		)
+
 	)
 
 	(block
 		(style
-			(width = 136px)
 			(marginLeft = "S")
+			(bind width "_isInBattle ? 214px : 136px")
+			(bind alpha "isNotSuitable || isExpired || isDone ? 0.5 : 1")
 		)
 
 		(element SseTaskDescription
@@ -1773,20 +2240,23 @@
 			_conditionId = "isOrTask ? null : taskConditions[0]"
 			_isHeader = true
 			_isPostBattle = true
+			_isInBattle = "_isInBattle"
 		)
 
 		(block
 			(bind visible "!isDone && !isSseOpenEnded")
 			(style
-				(width = 120px)
 				(marginTop = "XS")
+				(bind width "_isInBattle ? 214px : 120px")
 			)
 			(controller $Instance renderer='SseProgress'
 				(bind enabled "!isDone && !isSseOpenEnded")
 				(args
 					_sseEntityId = "_entityId"
 					_conditionId = "taskConditions[0]"
-					_isPostBattleSseItem = true
+					_isPostBattleSseItem = "!_isInBattle"
+					_entityBattleProgress = "battleTaskProgress ?: 0"
+					_isInBattle = "_isInBattle"
 				)
 			)
 		)
@@ -1795,15 +2265,285 @@
 			(bind visible "!isDone && isSseOpenEnded")
 			(class $TextDefaultBoldNM)
 			(style
-				(width = 120px)
 				(marginTop = "S")
+				(bind width "_isInBattle ? 214px : 120px")
+				(bind alpha "isNotSuitable || isExpired ? 0.5 : 1")
 			)
-			(bind text "'+' + formatSeparator(battleProgress)")
+			(bind text "tr('IDS_SIGN_PLUS') + formatSeparator(battleProgress + battleTaskProgress)")
 		)
 	)
 )
 
-(def element PostBattleSseTaskTooltip (_entityId:number = 0)
+(def element MiniatureNewbieTaskCard (_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE", _isInBattle:bool = false)
+	(scope
+		(struct mouseHandler = MOUSE_HANDLER())
+
+		(var ssePostBattleEntity:dhEntity = "getEntity(_entityId)")
+		(var newbieQuestEntity:dhEntity = "getPrimaryEntity(CC.newbieQuest, ssePostBattleEntity.sseCore.id)" )
+		(var newbieQuestComponent:dhComponent = "newbieQuestEntity.newbieQuest" )
+		
+		(var newbieQuestReward:dhEntity = "getEntity(newbieQuestComponent.rewards[0])")
+
+		(var progressComponent:dhComponent =	"ssePostBattleEntity.progress")
+		(var progressCurrent:number = "progressComponent.value" (event "progressComponent.evChanged"))
+		(var progressMax:number = "progressComponent.max" (event "progressComponent.evChanged"))
+
+		(var sseBattleProgress:dhComponent = "ssePostBattleEntity.sseBattleProgress")
+		(var battleTaskStatus:number = "sseBattleProgress.status ?: SC.Common.BATTLE_TASK_STATUS.OK")
+		(var battleTaskDone:bool = "sseBattleProgress.isDone ?: false" (event "sseBattleProgress.evIsDoneChanged"))
+		(var battleTaskProgress:number = "sseBattleProgress.progress ?: 0" (event "sseBattleProgress.evProgressChanged"))
+
+		(var isNotSuitable:bool = "battleTaskStatus != SC.Common.BATTLE_TASK_STATUS.OK")
+
+		(struct thresholdsInfo = GET_NQ_THRESHOLDS_INFO(_configID = "newbieQuestComponent.configID"))
+
+		(var isSseProgressEnabled:bool = "progressMax > 1")
+
+		(var progressBeforeBattle:number = "progressMax 	? progressCurrent / progressMax : 0")
+		(var progressAfterBattle:number = "	progressMax 	? (min(battleTaskProgress, progressMax - progressCurrent)) / progressMax
+															: 0")
+	)
+
+	(style
+		(flow = "horizontal")
+		(backgroundColor = "NO_COLOR")
+		(align = "middle")
+	)
+
+	(macro STRUCT_MOUSE_DISPATCHER
+		_mouseHandler = "mouseHandler"
+	)
+
+	(controller $Tooltip
+		(renderer = 'MiniatureNewbieTaskCardTooltip')
+		(args
+			_warningText = "battleTaskStatus != SC.Common.BATTLE_TASK_STATUS.OK ? 'IDS_' + SC.Common.BATTLE_TASK_STATUS.VALUE_TO_NAME[battleTaskStatus] : ''"
+			_questId = "newbieQuestEntity.id"
+		)
+		(macro DEFAULT_TOOLTIP_BEHAVIOUR)
+	)
+
+	(block
+		(style (hitTest = false))
+		(block
+			(style (bind alpha "isNotSuitable ? 0.5 : 1"))
+			(controller $Instance renderer='RewardCategory'
+				(bind enabled "newbieQuestReward.rewardComponent")
+				(args
+					_rewardCategory = "newbieQuestReward.rewardComponent.category"
+					_isReceived = "false"
+					_isRewardActive = "false"
+				)
+			)
+		)
+
+		(block
+			(bind visible "isNotSuitable && !battleTaskDone")
+			(class $MiddleVHAbsolutely)
+			(style
+				(width = 48px)
+				(height = 48px)
+				(backgroundImage = 'url:../service_kit/icons/icon_task_attention.png')
+			)
+		)
+
+		(block
+			(bind visible "battleTaskDone")
+			(class $MiddleVHAbsolutely)
+			(style
+				(width = 48px)
+				(height = 48px)
+				(backgroundImage = 'url:../reward_categories/icon_check.png')
+			)
+		)
+	)
+
+	(block
+		(style
+			(marginLeft = "S")
+			(bind width "_isInBattle ? 214px : 136px")
+			(bind alpha "isNotSuitable ? 0.5 : 1")
+		)
+
+		(tf
+			(class $TextDefaultBold18NM)
+			(style
+				(alpha = "TA")
+				(marginBottom = "S")
+			)
+			(bind text "thresholdsInfo.title")
+		)
+
+		(tf
+			(class $TextDefaultNM)
+			(style (width = 100%))
+			(bind text "newbieQuestComponent.title")
+		)
+
+		(block
+			(bind visible "isSseProgressEnabled")
+			(style
+				(width = 100%)
+				(marginTop = "SXS")
+			)
+
+			(controller $Instance renderer='DoubleProgressBar'
+				(bind enabled "isSseProgressEnabled")
+				(args
+					_progress1 =	"progressBeforeBattle"
+					_color1 =		"progressAfterBattle || _isInBattle ? SC.Ui_styles.SERVICE_COLORS.WHITE : SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+					_progress2 =	"progressAfterBattle"
+					_color2 =		"SC.Ui_styles.SERVICE_COLORS.ACCENT_BLUE"
+				)
+			)
+		)
+
+		(block
+			(bind visible "isSseProgressEnabled")
+			(style (marginTop = "XS"))
+
+			(controller $Instance renderer='DefaultDividedCounter'
+				(bind enabled "isSseProgressEnabled")
+				(args
+					_curValueTextClass = '$TextDefaultNM'
+					_curValue = "min(progressCurrent + battleTaskProgress, progressMax)"
+					_maxValue = "progressMax"
+					_doNotHideOnZeroMaxValue = true
+				)
+			)
+		)
+	)
+)
+
+(def element MiniatureNewbieTaskCardTooltip (_questId:number = 0, _warningText:str = '')
+	(scope
+		(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_SCOPE)
+
+		(var questEntity:dhEntity = "getEntity(_questId)")
+		(var questComponent:dhComponent = "questEntity.newbieQuest")
+		(var title:str = "questComponent.title")
+		(var isDefaultType:bool = "questComponent.configType == SC.Common.NEWBIE_QUESTS_TYPES.DEFAULT")
+		(var rewards:array = "questEntity.newbieQuest.rewards ?: []" (event "questEntity.newbieQuest.evChanged"))
+		(var hasRewards:bool = "rewards.length > 0")
+		(var sseCoreEntity:dhEntity = "getPrimaryEntity(CC.sseCore, questEntity.newbieQuest.index)")
+		(var sseCoreComponent:dhComponent = "sseCoreEntity.sseCore")
+		(var isDone:bool = "sseCoreComponent.isDone" (event "sseCoreComponent.evChanged"))
+		(var rewardStatus:dict = "isDone	?	{	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK,
+													   text: 'IDS_NEWBIE_QUESTS_RECEIVED_TOOLTIP_COLON' }
+											 : {	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT,
+													text: 'IDS_NEWBIE_QUESTS_REWARD_TOOLTIP_COLON' }")
+
+		(var conditionSetEntityID:number = "questComponent.conditionSetEntityID" (event "questComponent.evChanged"))
+		(var sseConditionEntity:dhEntity = "getEntity(conditionSetEntityID)")
+		(var conditionCategory:str = "sseConditionEntity.sseConditions.conditionCategory")
+		(var isAggregator:bool = "conditionCategory == SC.Sse.SSE_CONDITION_CATEGORY.COMPLETE_TASK")
+
+		(var battleTypes:array = "sseConditionEntity.battleTypesView.viewList" (event "sseConditionEntity.battleTypesView.evBattleTypesViewChanged"))
+		(var shipRestrictions:array = "sseConditionEntity.shipListRestrictions.selectedFilters" (event "sseConditionEntity.shipListRestrictions.evUpdate"))
+		(var isSseConditionsBlockVisible:bool = "(battleTypes.length > 0 || shipRestrictions.length > 0) && !isAggregator")
+	)
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(name = 'MiniatureNewbieTaskCardTooltip')
+
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND_MARKUP)
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element TooltipSystemHeaderSubheaderText
+			_headerText = "title"
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "toBool(_warningText)")
+			)
+		)
+
+		(block
+			(bind visible "toBool(_warningText)")
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "toBool(_warningText)")
+				(args
+					_text = "_warningText"
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "!isDefaultType")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='NewbieQuestsCategoryStatus'
+				(bind enabled "!isDefaultType")
+				(args
+					_configID = "questComponent.configID"
+					_isAutoWidth = false
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isSseConditionsBlockVisible")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemSseConditions'
+				(bind enabled "isSseConditionsBlockVisible")
+				(args
+					_conditionId = "conditionSetEntityID"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "hasRewards")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer = 'TooltipSystemStatusLine'
+				(bind enabled "hasRewards")
+				(args
+					_unifiedStatus = "rewardStatus.unifiedStatus"
+					_text = "rewardStatus.text"
+				)
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "hasRewards")
+			)
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemDHRewards'
+				(bind enabled "hasRewards")
+				(args
+					_rewards = "rewards"
+				)
+			)
+		)
+	)
+)
+
+(def element MiniatureSseTaskCardTooltip (	_entityId:number = "SC.Common.DH_INVALID_ENTITY_ID.VALUE",
+											_battleTaskStatus:number = "SC.Common.BATTLE_TASK_STATUS.OK",
+											_battleTaskProgress:number = 0,
+											_isInBattle:bool = false)
 	(scope
 		(var ssePostBattleEntity:dhEntity = "getEntity(_entityId)")
 		(var sseId:number = "ssePostBattleEntity.id")
@@ -1871,8 +2611,9 @@
 													isDone		? SC.Ui_styles.UNIFIED_STATUS.CHECK :
 													isFailed	? SC.Ui_styles.UNIFIED_STATUS.NEGATIVE
 																: SC.Ui_styles.UNIFIED_STATUS.DEFAULT")
-	)
 
+		(var canBeCompleted:bool = "_battleTaskStatus == SC.Common.BATTLE_TASK_STATUS.OK")
+	)
 	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
 	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
 
@@ -1881,6 +2622,23 @@
 			_sseEntityId = "sseId"
 			_conditionId = "isOrTask ? null : taskConditions[0]"
 			_isHeader = true
+		)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "!canBeCompleted")
+			)
+		)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemStatusLine'
+				(bind enabled "!canBeCompleted")
+				(args
+					_text = "'IDS_' + SC.Common.BATTLE_TASK_STATUS.VALUE_TO_NAME[_battleTaskStatus]"
+					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.ATTENTION"
+				)
+			)
 		)
 
 		(element TooltipSystemHorizontalDivider)
@@ -1897,9 +2655,16 @@
 
 		(block
 			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider'
+				(bind enabled "isCompleted")
+			)
+		)
+
+		(block
+			(style (width = 100%))
 
 			(controller $Instance renderer='SseStatusActive'
-				(bind enabled "!isCompleted")
+				(bind enabled "!isCompleted && !isSseOpenEnded")
 				(args
 					_sseEntity = "ssePostBattleEntity"
 					_isCardSimple = true
@@ -1907,7 +2672,10 @@
 			)
 		)
 
-		(element TooltipSystemHorizontalDivider)
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemHorizontalDivider' (bind enabled "!isCompleted && !isSseOpenEnded"))
+		)
 		
 
 		(block
@@ -1935,6 +2703,7 @@
 					_entityId =				"isTask ? taskConditions[$index] : _entityId"
 					_sseId =				"_entityId"
 					_firstTaskEntityId =	"isOrTask ? taskConditions[0] : 0"
+					_additionalProgress =	"_battleTaskProgress"
 				)
 			)
 		)
@@ -1972,14 +2741,14 @@
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer='TooltipSystemHorizontalDivider'
-				(bind enabled "isClaimable")
+				(bind enabled "isClaimable && !_isInBattle")
 			)
 		)
 
 		(block
 			(style (width = 100%))
 			(controller $Instance renderer = 'TooltipSystemStatusLine'
-				(bind enabled "isClaimable")
+				(bind enabled "isClaimable && !_isInBattle")
 				(args
 					_unifiedStatus = "SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT"
 					_text = 'IDS_SSE_CLAIM_REWARD'
@@ -1989,10 +2758,54 @@
 	)
 )
 
-(def element TooltipSystemSseProgressBarBlockRepeater (_entityId:number = 0, _sseId:number = 0, _firstTaskEntityId:number = 0)
+(def element MiniatureSseTaskCardRareBeastCaughtTooltip (_entityId:number = 0)
+	(scope
+		(var ssePostBattleEntity:dhEntity = "getEntity(_entityId)")
+		(var sseId:number = "ssePostBattleEntity.id")
+		(var sseTask:dhComponent = "ssePostBattleEntity.sseTask")
+
+		(var taskConditions:array =		"sseTask.conditions")
+		(var rewards:array =			"sseTask.rewards")
+		(var hasRewards:bool =			"rewards.length > 0")
+	)
+
+	(style (width = "DEFAULT_TOOLTIP_WIDTH"))
+	(macro TOOLTIP_SYSTEM_DEFAULT_BACKGROUND)
+
+	(element TOOLTIP_SYSTEM_DEFAULT_CONTAINER
+		(element SseTaskDescription
+			_sseEntityId =	"sseId"
+			_conditionId =	"taskConditions[0]"
+			_isHeader =		true
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(element TooltipSystemStatusLine
+			_unifiedStatus =	"SC.Ui_styles.UNIFIED_STATUS.CHECK"
+			_text =				'IDS_ALBUM_EVENT_RARE_BEAST_CAUGHT_STATUS_LINE'
+		)
+
+		(element TooltipSystemHorizontalDivider)
+
+		(block
+			(style (width = 100%))
+			(controller $Instance renderer='TooltipSystemDHRewards'
+				(bind enabled "hasRewards")
+				(args
+					_rewards = "rewards"
+				)
+			)
+		)
+	)
+)
+
+(def element TooltipSystemSseProgressBarBlockRepeater (_entityId:number = 0, _sseId:number = 0, _firstTaskEntityId:number = 0, _additionalProgress:number = 0)
 	(scope
 		(var ssePostBattleEntity:dhEntity =		"getEntity(_sseId)")
-		(var isDone:bool =						"ssePostBattleEntity.sseCorePersistent.isDone")
+		(var sseCorePersistent:dhComponent =	"ssePostBattleEntity.sseCorePersistent")
+		(var isDone:bool =						"sseCorePersistent.isDone")
+		(var sseCorePersistentTag:str =			"sseCorePersistent.tag ?: ''")
 		(var isEpic:bool =						"ssePostBattleEntity.hasComponent(CC.sseEpic)")
 		(var isChain:bool =						"ssePostBattleEntity.hasComponent(CC.sseChain)")
 		(var isSseOpenEnded:bool =				"ssePostBattleEntity.hasComponent(CC.sseOpenEnded)")
@@ -2027,23 +2840,27 @@
 		(var sseProgressBattle:number =			"isEpic		? epicBattleProgress :
 												 isChain	? chainBattleProgress
 															: taskDescriptionData.battleProgress")
-		(var sseProgressCurrent:number =		"(isEpic || isChain || isBinaryTask)	? progressCurrent
-																						: taskDescriptionData.currentProgress")
+		(var sseProgressCurrent:number =		"(isEpic || isChain || isBinaryTask)	? progressCurrent + _additionalProgress
+																						: taskDescriptionData.currentProgress + _additionalProgress")
 		(var isTaskDone:bool =					"sseProgressCurrent >= sseProgressMax")			
 
-		(var sseProgressValueIncrement:number =	"sseProgressBattle > sseProgressMax ? sseProgressMax : sseProgressBattle")
+		(var sseProgressValueIncrement:number = "min(sseProgressMax, sseProgressBattle + _additionalProgress)")
 		(var isProgressShown:bool =				"!isBinaryTask && !isTaskDone")					
-		(var sseTaskDescription:str =			"isSseOpenEnded		? 'IDS_SSE_CONDITION_CATEGORY_DESCRIPTION_' + taskCategory + '_FULL' :
-												 isEpic || isChain	? subst('IDS_PL_SSE_COMPLETE_TASKS', [], { count: maxTasks }, maxTasks)
-																	: taskDescriptionData.ids")
+
+		(var isAlbumEventMainTask:bool =		"sseCorePersistentTag == ALBUM_EVENT_MAIN_SSE_TAG")
+
+		(var sseTaskDescription:str =			"isAlbumEventMainTask	? 'IDS_ALBUM_EVENT_RARE_BEAST_MAIN_QUEST_DESCRIPTION' :
+												 isSseOpenEnded			? 'IDS_SSE_CONDITION_CATEGORY_DESCRIPTION_' + taskCategory + '_FULL' :
+												 isEpic || isChain		? subst('IDS_PL_SSE_COMPLETE_TASKS', [], { count: maxTasks }, maxTasks)
+																		: taskDescriptionData.ids")
 
 
 		
 		(var sseConditionEntityFT:dhEntity =	"getEntity(_firstTaskEntityId)")
 		(var sseConditionsFT:dhComponent =		"sseConditionEntityFT.sseConditions")
 		(var taskDescriptionDataFT:dict =		"sseConditionsFT.taskDescriptionData ?: {}")
-		(var sseProgressMaxFT:number =			"_firstTaskEntityId		? isEpic	? epicTasksToComplete :
-																		  isChain	? progressMax
+		(var sseProgressMaxFT:number =			"_firstTaskEntityId		? 	isEpic	? epicTasksToComplete :
+																			isChain	? progressMax
 																					: taskDescriptionDataFT.maxProgress
 																		: 0")
 		(var isBinaryTaskFT:bool =				"_firstTaskEntityId		? sseProgressMaxFT == 1

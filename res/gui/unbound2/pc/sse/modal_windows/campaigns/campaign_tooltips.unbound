@@ -17,7 +17,7 @@
 		(var formatEndTime:str = "formatTime(endTime - serverTime, 'HIGHEST,WITH_DAYS', 'ABB')")
 		(var isTempCampaignAvailable:bool =	"serverTime >= startTime && serverTime < endTime")
 
-		(var countCompletedTasks:number = "campaignPlayer.countCompletedTasks" (event "campaignPlayer.evChanged"))
+		(var countCompletedTasks:number = "campaignPlayer.countCompletedTasks" (event "campaignPlayer.evUpdate"))
 		(var countTasks:number = "campaignParams.countTasks")
 
 		
@@ -135,7 +135,12 @@
 	)
 )
 
-(def element CampaignTaskTooltip (_taskId:str, _isCampaignBasket:bool = false, _hasMouseInstruction:bool = true)
+(def element CampaignTaskTooltip (	_taskId:str,
+									_isCampaignBasket:bool = false,
+									_isInBattle:bool = false,
+									_hasMouseInstruction:bool = true,
+									_battleProgress:number = 0,
+									_battleTaskDone:bool = false)
 	(scope
 		(var campaignTaskEntity:dhEntity =		"getPrimaryEntity(CC.campaignTaskParams, _taskId)")
 		(var campaignTaskParams:dhComponent =	"campaignTaskEntity.campaignTaskParams")
@@ -166,6 +171,8 @@
 		(var rewards:array =		"campaignTaskParams.rewards")
 		(var missionNumber:str =	"campaignMissionParams.uiNumber")
 
+		(var fullTaskProgress:number = "taskProgress + _battleProgress")
+
 		(var availableSlotsLen:number = "SC.Common.CAMPAIGNS.ACTIVE_TASKS_SLOTS_COUNT")
 
 		(var choosenTasksCollection:dhCollection = "getCollectionByPath(CC.campaignTaskPlayer, 'active')")
@@ -180,7 +187,7 @@
 		(var isMainTaskUnlocked:bool =	"missionState == SC.Ui_common.CAMPAIGN_STATE.OPENED_BOSS")
 		(var isMissionComplete:bool =	"missionState == SC.Ui_common.CAMPAIGN_STATE.COMPLETED")
 
-		(var hasTaskProgress:bool =			"taskProgress > 0 && taskProgress < maxProgress")
+		(var hasTaskProgress:bool =			"fullTaskProgress > 0 && taskProgress < maxProgress")
 		(var isProgressBarVisible:bool =	"isTaskSelected && hasTaskProgress")
 
 		(var isStarsVisible:bool = "!isMainTask && !isMainTaskUnlocked && !isMissionComplete")
@@ -199,15 +206,19 @@
 
 		(var subheaderText:str = "tr(campaignParams.name + '_QUOTES') + '. ' + subst('IDS_CAMPAIGN_MISSION_NUMBER', [], { _missionNumber: missionNumber })")
 
-		(var attentionStatusText:str = "isUseless 						? 'IDS_TASK_IS_USELESS_TOOLTIP' :
-										isImpossibleChooseTask			? 'IDS_IMPOSSIBLE_TO_CHOOSE_TASK' :
-										isUnsuitableShipAndBattle		? 'IDS_TASK_UNSUITABLE_BATTLE_AND_SHIP' :
-										!isShipSuitable 				? 'IDS_TASK_UNSUITABLE_SHIP' :
-										!isBattleSuitable 				? 'IDS_TASK_UNSUITABLE_BATTLE'
-																		: ''")
-		(var hasAttention:bool = "_isCampaignBasket && (isUseless || (toBool(attentionStatusText) && !isTaskDone))")
+		(var attentionStatusText:str = "isUseless 									? 'IDS_TASK_IS_USELESS_TOOLTIP' :
+										isImpossibleChooseTask && !_isInBattle		? 'IDS_IMPOSSIBLE_TO_CHOOSE_TASK' :
+										isUnsuitableShipAndBattle && _isInBattle	? 'IDS_TASK_UNSUITABLE_BATTLE_AND_SHIP_IN_BATTLE' :
+										isUnsuitableShipAndBattle					? 'IDS_TASK_UNSUITABLE_BATTLE_AND_SHIP' :
+										!isShipSuitable && _isInBattle 				? 'IDS_TASK_UNSUITABLE_SHIP_IN_BATTLE' :
+										!isShipSuitable 							? 'IDS_TASK_UNSUITABLE_SHIP' :
+										!isBattleSuitable && _isInBattle 			? 'IDS_TASK_UNSUITABLE_BATTLE_IN_BATTLE' :
+										!isBattleSuitable 							? 'IDS_TASK_UNSUITABLE_BATTLE'
+																					: ''")
+		(var hasAttention:bool = "(_isCampaignBasket || _isInBattle) && (isUseless || (toBool(attentionStatusText) && !isTaskDone))")
 
-		(var taskStatusInfo:dict = "isTaskSelected && isLooted && !isMainTaskUnlocked	? { text: 'IDS_TASK_IN_PROGRESS_REPEAT',	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT } :
+		(var taskStatusInfo:dict = "_battleTaskDone										? { text: 'IDS_TASK_COMPLETED',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK } :
+									isTaskSelected && isLooted && !isMainTaskUnlocked	? { text: 'IDS_TASK_IN_PROGRESS_REPEAT',	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT } :
 									isTaskSelected && !isLooted							? { text: 'IDS_TASK_IN_PROGRESS',			unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.DEFAULT } :
 									isTaskDone || isLooted								? { text: 'IDS_TASK_COMPLETED',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.CHECK } :
 									isTaskLocked										? { text: 'IDS_TASK_LOCKED',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.LOCK }
@@ -216,7 +227,7 @@
 		(var mouseInstructionData:dict = "	missionState == SC.Ui_common.CAMPAIGN_STATE.LOCKED	? isMissionNotStarted	? { text: subst('IDS_LOCKED_MISSION_TIME_LEFT_TOOLTIP', [], {_timeLeft: formattedTimeLeft.value}), unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION }
 																														: { text: 'IDS_LOCKED_MISSION_TOOLTIP', unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION } :
 											!haveFreeSlot && isTaskOpened						? { text: 'IDS_TOOLTIP_NEED_FREE_SLOT',		unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.ATTENTION } :
-											isTaskOpened 	  									? { text: 'IDS_TASK_ACTIVATE',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT } :
+											isTaskOpened 										? { text: 'IDS_TASK_ACTIVATE',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT } :
 											isTaskSelected && !hasTaskProgress					? { text: 'IDS_TASK_CANCEL',				unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT } :
 											isTaskSelected										? { text: 'IDS_TASK_CANCEL_WITH_PROGRESS',	unifiedStatus: SC.Ui_styles.UNIFIED_STATUS.MOUSE_LEFT }
 																								: null")
@@ -296,7 +307,7 @@
 				(controller $Instance renderer='TooltipSystemProgressBarBlock'
 					(bind enabled "isProgressBarVisible")
 					(args
-						_currentValue = "taskProgress"
+						_currentValue = "min(fullTaskProgress, maxProgress)"
 						_maxValue = "maxProgress"
 					)
 				)
