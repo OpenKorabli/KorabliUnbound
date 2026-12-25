@@ -1,0 +1,50 @@
+name: Notify LKExperienceEnhancement on Push
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'res/gui/unbound2/**'
+      - 'unbound2/**'
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch korabli-unbound-updated
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.LKEE_DISPATCH_TOKEN }}
+          HEAD_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "WARNING: LKEE_DISPATCH_TOKEN is not configured; skipping repository_dispatch." >&2
+            exit 0
+          fi
+          PAYLOAD="$(python3 - <<'PY'
+          import json, os
+          before = os.environ.get("BEFORE_SHA", "")
+          if before and set(before) == {"0"}:
+              before = ""
+          lines = (os.environ.get("COMMIT_MESSAGE") or "").splitlines()
+          print(json.dumps({
+              "event_type": "korabli-unbound-updated",
+              "client_payload": {
+                  "sha": os.environ["HEAD_SHA"],
+                  "before_sha": before,
+                  "commit_message": lines[0] if lines else "",
+              },
+          }))
+          PY
+          )"
+          echo "$PAYLOAD" | gh api \
+            --method POST \
+            repos/LocalizedKorabli/LKExperienceEnhancement/dispatches \
+            --input -
