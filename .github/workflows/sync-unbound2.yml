@@ -1,0 +1,76 @@
+name: Sync Unbound2
+
+on:
+  schedule:
+    # Run daily at 02:10 UTC
+    - cron: '10 2 * * *'
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: Channel to sync (auto selects newest between RU and RPT)
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - MK.RU.PRODUCTION
+          - MK.RPT.PRODUCTION
+      force:
+        description: Skip CRC32 pre-check and force full extraction
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-unbound2
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "gamecenter-dl>=0.1,<0.2" "dspkg-pick>=0.1,<0.2"
+
+      - name: Sync res/gui/unbound2
+        id: sync
+        env:
+          APP_ID: ${{ inputs.app_id || 'auto' }}
+          FORCE_SYNC: ${{ inputs.force || false }}
+        run: |
+          args=(--app "$APP_ID" --repo-root .)
+          if [ "$FORCE_SYNC" = "true" ]; then
+            args+=(--force)
+          fi
+          python scripts/sync_unbound2.py "${args[@]}"
+
+      - name: Commit and push changes
+        env:
+          COMMIT_MESSAGE: ${{ steps.sync.outputs.commit_message }}
+        run: |
+          git add -A -- res/gui/unbound2
+          git rm -rf --ignore-unmatch -- unbound2
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin HEAD:main
